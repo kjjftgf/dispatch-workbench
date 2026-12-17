@@ -36,9 +36,14 @@ jobs:
           python -m PyInstaller --noconfirm --clean --noconsole `
             --name "DispatchWorkbench" `
             --icon "assets\icon.ico" `
+            --version-file "assets\win_version_info.txt" `
             --add-data "assets;assets" `
             --hidden-import openpyxl --hidden-import websocket `
             main.py
+
+      - name: 附使用说明（写进 zip，接收方看得到）
+        run: |
+          Copy-Item "README-Windows.txt" "dist\DispatchWorkbench\README-Windows.txt" -Force
 
       - name: 压缩
         run: |
