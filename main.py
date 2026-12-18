@@ -18,11 +18,12 @@ from modules.console_ui import ConsoleUI             # noqa: E402
 
 
 def _pick_teams(info):
-    """站点：优先用上次选的（~/.dispatch_assistant_config.json）；否则拉账号可见站点。"""
-    cfg = cdp_core.load_cfg()
-    tid, tname = cfg.get('team_id'), cfg.get('team_name')
-    if tid:
-        return [(str(tid), tname or str(tid))]
+    """站点：每次都拉账号可见的全部 team（多站点都进一个工作台，外壳顶栏下拉切换）。
+
+    ⚠️ 2026-12-18：旧逻辑「cfg 里记了 team_id 就只返回那一个」会把多站点账号锁成 1 个
+    （cfg 里曾自动存过单个 team_id）→ 顶栏站点下拉只剩一个选项。现在不再用 cfg 限制，
+    拉不到 team 列表时才回落到 cfg 里记住的单个站点。
+    """
     ws, cdp = cdp_core.connect()
     teams = []
     if ws:
@@ -34,10 +35,13 @@ def _pick_teams(info):
             except Exception:
                 pass
     teams = [(t['team_id'], t['team_name']) for t in teams]
-    if len(teams) == 1:
-        cfg['team_id'], cfg['team_name'] = teams[0]
-        cdp_core.save_cfg(cfg)
-    return teams or None
+    if teams:
+        return teams
+    cfg = cdp_core.load_cfg()
+    tid, tname = cfg.get('team_id'), cfg.get('team_name')
+    if tid:
+        return [(str(tid), tname or str(tid))]
+    return None
 
 
 def work(ui, stop_event):
