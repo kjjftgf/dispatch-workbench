@@ -121,7 +121,7 @@ BASE_HOURS, BASE_ORDERS = 6, 18  # 全天达成基准（标1）
 # 看板每轮刷新登记到此，查询时按 team_id 取；取不到填 None = 不做站点过滤（单站点导出的等价行为）
 _SITE_NAMES = {}
 
-APP_VERSION = 'oss-1.1.8'  # 开源源码版自己的版本号（与 Gitee 安装包的 vX 序列不是一套）
+APP_VERSION = 'oss-1.1.9'  # 开源源码版自己的版本号（与 Gitee 安装包的 vX 序列不是一套）
 # ⚠️ 页面 CSS/JS 版本戳：改了页面 JS/CSS 必须递增 jsN —— fetchLatest 发现服务端版本与页面版本不一致
 #    就自动整页刷新，用户不再需要手动强制刷新（局部刷新只换 body，<script> 里的旧 JS 不会更新）
 BOARD_VER = APP_VERSION + '-js19'   # 2026-12-08 非尖峰天不渲染尖峰天贡献页；改动 CSS/JS 必 +1 让已开页面整页重载
@@ -3396,30 +3396,59 @@ button:active{{background:#1d4ed8}}
             if len(ids) > 300:
                 return self._send_json({'ok': False, 'err': '一次最多 300 人'}, 400)
             ac = cdp_core._cookie_mod()
-            if not ac:
-                return self._send_json({'ok': False, 'err': '风神登录态不可用（cookie 直连未就绪）'})
             url = 'https://knight.ele.me/aeolus/knight/remind_work_by_sub_id'
             ok_n, fails = 0, []
-            for rid in ids:
-                for attempt in (0, 1):
+            if ac:
+                for rid in ids:
+                    for attempt in (0, 1):
+                        try:
+                            rawr = ac._raw(url, {'sub_id': rid}, method='POST', timeout=20)
+                            jr = json.loads(rawr)
+                            if jr.get('success') or str(jr.get('code')) in ('200', '0'):
+                                ok_n += 1
+                            else:
+                                fails.append(f"{rid}:{jr.get('msg') or jr.get('code')}")
+                            break
+                        except Exception as e:
+                            code = getattr(e, 'code', None)
+                            if attempt == 0 and code in (401, 403):
+                                try:
+                                    ac.refresh_mozi()
+                                except Exception:
+                                    pass
+                                continue
+                            fails.append(f'{rid}:{str(e)[:40]}')
+                            break
+            else:
+                # 分发版/无 cookie 直连：走程序自己的调试浏览器页面上下文 fetch（已登录 Aeolus）
+                ws, cdp = cdp_core.connect()
+                if not ws:
+                    return self._send_json({'ok': False, 'err': '风神登录态不可用（浏览器未连接）'})
+                try:
+                    for rid in ids:
+                        try:
+                            expr = ('(async()=>{try{const r=await fetch(' + json.dumps(url) +
+                                    ',{method:"POST",headers:{"Content-Type":"application/json"},credentials:"include",body:' +
+                                    json.dumps(json.dumps({'sub_id': rid})) +
+                                    '});return(await r.text());}catch(e){return "ERR:"+e.message;}})()')
+                            r = cdp('Runtime.evaluate', {'expression': expr, 'awaitPromise': True,
+                                                        'returnByValue': True})
+                            v = (((r or {}).get('result') or {}).get('result') or {}).get('value', '') or ''
+                            if v.startswith('ERR:'):
+                                fails.append(f'{rid}:{v[:40]}')
+                                continue
+                            jr = json.loads(v) if v else {}
+                            if jr.get('success') or str(jr.get('code')) in ('200', '0'):
+                                ok_n += 1
+                            else:
+                                fails.append(f"{rid}:{jr.get('msg') or jr.get('code')}")
+                        except Exception as e:
+                            fails.append(f'{rid}:{str(e)[:40]}')
+                finally:
                     try:
-                        rawr = ac._raw(url, {'sub_id': rid}, method='POST', timeout=20)
-                        jr = json.loads(rawr)
-                        if jr.get('success') or str(jr.get('code')) in ('200', '0'):
-                            ok_n += 1
-                        else:
-                            fails.append(f"{rid}:{jr.get('msg') or jr.get('code')}")
-                        break
-                    except Exception as e:
-                        code = getattr(e, 'code', None)
-                        if attempt == 0 and code in (401, 403):
-                            try:
-                                ac.refresh_mozi()
-                            except Exception:
-                                pass
-                            continue
-                        fails.append(f'{rid}:{str(e)[:40]}')
-                        break
+                        ws.close()
+                    except Exception:
+                        pass
             msg = f'已提醒 {ok_n} 人上线' + (f'，失败 {len(fails)} 人' if fails else '')
             return self._send_json({'ok': ok_n > 0, 'msg': msg, 'okn': ok_n, 'fails': fails[:20]})
 
