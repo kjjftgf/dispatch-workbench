@@ -210,15 +210,6 @@ function splitBoard(tab){
   var b=doc.querySelector('.tab[data-tab="'+tab+'"]');
   if(b) b.click();
 }
-/* 安全台账：三个板块按子菜单单显（消毒/测压/教育卡） */
-function splitSafety(kw){
-  var doc=d(); if(!doc||!kw) return;
-  var secs=doc.querySelectorAll('section');
-  for(var i=0;i<secs.length;i++){
-    secs[i].style.display=(secs[i].textContent||'').indexOf(kw)>=0?'':'none';
-  }
-}
-
 /* 统一令牌：让三个 iframe 的字号/圆角/字体跟外壳一套 */
 function unify(){
   var doc=d(); if(!doc) return;
