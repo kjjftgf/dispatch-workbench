@@ -201,7 +201,7 @@ def _main(argv):
     p = sub.add_parser('new', help='生成预览链接')
     p.add_argument('--hours', type=float, default=24, help='有效期小时数，0=永久')
     p.add_argument('--note', default='', help='给谁看（会打在水印上）')
-    p.add_argument('--host', default='http://39.106.200.1:24490', help='对外地址前缀')
+    p.add_argument('--host', default='http://127.0.0.1:8765', help='对外地址前缀')
     sub.add_parser('list', help='列出所有链接')
     r = sub.add_parser('revoke', help='撤销链接（可只给前几位）')
     r.add_argument('token')

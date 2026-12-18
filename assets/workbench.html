@@ -130,7 +130,7 @@ iframe{flex:1;width:100%;border:0;background:transparent;display:block}
 </div>
 
 <div class="subbar" id="subbar"></div>
-<div class="stage"><iframe id="frame" src="dash-c2.html?v=20261105b" title="内容区"></iframe></div>
+<div class="stage"><iframe id="frame" src="dash-c2.html?v=20261218i" title="内容区"></iframe></div>
 
 
 <div id="shmask">
@@ -154,8 +154,9 @@ iframe{flex:1;width:100%;border:0;background:transparent;display:block}
 <script>
 var SUB={
   board:[["day","全天达成"],["spike","尖峰天贡献"],["shift","时段达成"],["level","档位达成"],["punctual","准时率"],
-         ["qc","橙色风暴抽检"],["appeal","不满意单明细"],["service","服务质量KPI"],["special","订单识别"]]
+         ["qc","橙色风暴抽检"],["appeal","不满意单明细"],["service","服务质量KPI"],["special","订单识别"]],
 };
+
 var VIEW='today', SUBKEY={board:'day'};
 var frame=document.getElementById('frame'), subbar=document.getElementById('subbar');
 
@@ -169,6 +170,14 @@ window.addEventListener('resize',function(){ clearTimeout(window.__fct); window.
 
 function renderSub(){
   var list=SUB[VIEW];
+  /* 非尖峰天：看板不渲染「尖峰天贡献」页 → 子菜单也去掉（2026-12-08 用户要求） */
+  if(list && VIEW==='board'){
+    var sdoc=d(); var sb=sdoc?sdoc.querySelector('.site-block[data-peak]'):null;
+    if(sb && sb.dataset.peak==='0'){
+      list=list.filter(function(kv){ return kv[0]!=='spike'; });
+      if(SUBKEY.board==='spike') SUBKEY.board='day';
+    }
+  }
   if(!list){ subbar.className='subbar'; subbar.innerHTML=''; document.body.classList.remove('sub-open'); return; }
   subbar.className='subbar open'; document.body.classList.add('sub-open');
   subbar.innerHTML=list.map(function(kv){
@@ -200,6 +209,14 @@ function splitBoard(tab){
     (doc.head||doc.documentElement).appendChild(st); }
   var b=doc.querySelector('.tab[data-tab="'+tab+'"]');
   if(b) b.click();
+}
+/* 安全台账：三个板块按子菜单单显（消毒/测压/教育卡） */
+function splitSafety(kw){
+  var doc=d(); if(!doc||!kw) return;
+  var secs=doc.querySelectorAll('section');
+  for(var i=0;i<secs.length;i++){
+    secs[i].style.display=(secs[i].textContent||'').indexOf(kw)>=0?'':'none';
+  }
 }
 
 /* 统一令牌：让三个 iframe 的字号/圆角/字体跟外壳一套 */
@@ -240,6 +257,7 @@ function fillCtx(){
 }
 
 function applyView(){
+  renderSub();   /* iframe 内容载入后才知道是不是尖峰天，子菜单要再筛一次 */
   if(VIEW==='board') splitBoard(SUBKEY.board);
   darken(); unify(); fillCtx();
 }
@@ -248,7 +266,7 @@ function go(view){
   VIEW=view;
   document.querySelectorAll('#nav button').forEach(function(b){ b.classList.toggle('on',b.dataset.view===view); });
   renderSub();
-  if(view==='today'){ frame.src='dash-c2.html?embed=1&v=20261105b'; return; }
+  if(view==='today'){ frame.src='dash-c2.html?embed=1&v=20261218i'; return; }
   if(view==='kpi'){ frame.src='kpi-c2.html'; return; }
   if(view==='board'){ frame.src='index.html?embed=1'; return; }
 }
@@ -312,5 +330,7 @@ function shRevoke(tk){
   fetch('/api/share',{method:'GET',cache:'no-store'}).then(function(r){return r.json();})
     .then(function(d){ if(d&&d.ok){ var b=shEl('shBtn'); if(b) b.hidden=false; } }).catch(function(){});
 })();
+/* 顶栏上下文（数据时间/当前时段）跟着 iframe 每 60 秒的刷新走：原来只在切页时 fillCtx 一次，数据时间会定住 */
+setInterval(function(){ try{ if(typeof fillCtx==='function') fillCtx(); }catch(e){} }, 15000);
 </script>
 </body></html>

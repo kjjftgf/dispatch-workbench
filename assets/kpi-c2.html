@@ -47,19 +47,23 @@ body{margin:0;color:var(--ink);-webkit-font-smoothing:antialiased;background:var
 .tblwrap{overflow-x:auto;border:1px solid var(--line);border-radius:14px}
 table{width:100%;border-collapse:collapse;font-size:13px;min-width:1180px}
 thead th{background:rgba(255,255,255,.05);color:var(--ink2);font-weight:600;font-size:12px;
-  padding:9px 10px;border-bottom:1px solid var(--line);white-space:nowrap;text-align:right;
+  padding:9px 10px;border-bottom:1px solid var(--line);white-space:nowrap;text-align:center;
   position:sticky;top:0;backdrop-filter:blur(8px)}
 thead th:first-child{text-align:left}
 thead tr.grp th{font-size:11.5px;color:var(--ink3);letter-spacing:.3px;padding-bottom:2px;
   border-bottom:0;background:transparent;position:static;text-align:center}
 thead tr.grp th:first-child{text-align:left}
 thead th.g1{color:var(--cyan)}
-tbody td{padding:9px 10px;border-bottom:1px solid var(--line2);text-align:right;
+tbody td{padding:9px 10px;border-bottom:1px solid var(--line2);text-align:center;
   font-variant-numeric:tabular-nums;color:var(--ink)}
 tbody tr:last-child td{border-bottom:0}
 tbody tr:hover{background:rgba(255,255,255,.03)}
 tbody td.sc{text-align:left;font-weight:600;white-space:nowrap;color:var(--ink2)}
-tbody td.dim{color:var(--ink3)}
+/* 三档分值分色（2026-12-08）：0分=粉红 / 60分=琥珀 / 100分=青绿 */
+tbody td.t0{color:var(--warn);font-weight:600}
+tbody td.t60{color:var(--low);font-weight:600}
+tbody td.t100{color:var(--ok);font-weight:600}
+tbody td.dim{color:var(--ink3);font-weight:400}
 .foot{margin-top:12px;display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap;
   font-size:12.5px;color:var(--ink3)}
 .foot b{color:var(--ink2);font-weight:600}
@@ -81,6 +85,7 @@ tbody td.dim{color:var(--ink3)}
     <div class="card-bd">
       <div class="msg" id="msg"></div>
       <div class="tblwrap"><table><thead id="th"></thead><tbody id="tb"><tr><td style="text-align:left;color:#62718a;padding:14px">读取中…</td></tr></tbody></table></div>
+      <div style="margin-top:10px;font-size:12.5px;color:var(--ink3)">分值配色：<b style="color:var(--warn)">0分线</b> · <b style="color:var(--low)">60分线</b> · <b style="color:var(--ok)">100分线</b></div>
       <div class="foot">
         <div><b>口径</b> 八个场景（周中/周末 × 正常/雨/雪/恶劣天气）× 四项指标 × 0/60/100 分档</div>
         <div><b>生效</b> 上传后看板「服务质量KPI」板块即时生效</div>
@@ -119,7 +124,7 @@ function render(targets){
       var gg=(targets[sc]||{})[L[0]]||{};
       TIERS.forEach(function(p){
         var v=val(L[0], gg['t'+p]);
-        b+='<td class="'+(v==='—'?'dim':'')+'">'+esc(v)+'</td>';
+        b+='<td class="t'+p+(v==='—'?' dim':'')+'">'+esc(v)+'</td>';
       });
     });
     b+='</tr>';

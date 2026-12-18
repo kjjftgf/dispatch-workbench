@@ -43,7 +43,7 @@ body.embed .wrap{padding:14px 24px 20px}
 .kpi::before{content:"";position:absolute;left:0;right:0;top:0;height:1px;
   background:linear-gradient(90deg,transparent,rgba(255,255,255,.28),transparent)}
 .kpi .k{font-size:13px;color:var(--ink2);display:flex;justify-content:space-between;align-items:center;gap:8px}
-.kpi .k .tag{font-size:11.5px;font-weight:700;padding:2px 8px;border-radius:6px;white-space:nowrap}
+.kpi .k .tag{font-size:12px;font-weight:700;padding:2px 8px;border-radius:6px;white-space:nowrap}
 .kpi .v{font-size:38px;font-weight:800;line-height:1.05;margin:7px 0 3px;font-variant-numeric:tabular-nums;letter-spacing:-.5px}
 .kpi .v small{font-size:16px;font-weight:700;color:var(--ink2);margin-left:5px;letter-spacing:0}
 .kpi .s{font-size:13px;color:var(--ink3)}
@@ -75,9 +75,9 @@ body.embed .wrap{padding:14px 24px 20px}
 .segs{display:grid;grid-template-columns:repeat(9,1fr);gap:9px}
 .seg{border:1px solid var(--line);border-radius:12px;padding:8px 9px;background:var(--card2);position:relative}
 .seg .nm{font-size:12.5px;font-weight:600;color:var(--ink2)}
-.seg .tm{font-size:11px;color:var(--ink3);font-variant-numeric:tabular-nums}
+.seg .tm{font-size:12px;color:var(--ink3);font-variant-numeric:tabular-nums}
 .seg .pc{font-size:16px;font-weight:800;margin-top:5px;font-variant-numeric:tabular-nums}
-.seg .cap{font-size:11px;color:var(--ink3);margin-top:1px}
+.seg .cap{font-size:12px;color:var(--ink3);margin-top:1px}
 .seg .bar{position:relative;height:5px;border-radius:3px;background:rgba(255,255,255,.09);margin-top:7px}
 .seg .bar i{position:absolute;left:0;top:0;bottom:0;border-radius:3px;background:linear-gradient(90deg,var(--ok),#6ee7c4)}
 .seg .bar b{position:absolute;top:-2px;bottom:-2px;width:1px;background:rgba(255,255,255,.45)}
@@ -110,6 +110,40 @@ body.embed .wrap{padding:14px 24px 20px}
 .row span{color:var(--ink2)}
 .row b{font-variant-numeric:tabular-nums;font-weight:700}
 .row b.hot{color:var(--warn)} .row b.good{color:var(--ok)}
+.rkt{width:100%;border-collapse:collapse;font-size:13px;font-variant-numeric:tabular-nums}
+.rkt th{font-size:11.5px;color:var(--ink3);font-weight:600;padding:0 0 7px;
+  border-bottom:1px solid var(--line);text-align:center;white-space:nowrap}
+.rkt td{padding:7px 0;border-bottom:1px solid var(--line2);text-align:center;color:var(--ink2)}
+.rkt tr:last-child td{border-bottom:0}
+.rkt td:first-child{color:var(--ink);font-weight:600}
+.rkt td.c{color:var(--ink);font-weight:700}
+.rkt td.v{color:var(--cyan)}
+.rkt td.h{color:var(--ink3);font-size:12px}
+.rkt td.empty{color:var(--ink3);text-align:center;padding:14px 0;border:0}
+.st{font-size:11.5px;padding:1px 7px;border-radius:999px;border:1px solid var(--line);color:var(--ink2);white-space:nowrap}
+.st.on{color:var(--ok);border-color:rgba(34,211,165,.38)}
+.st.rest{color:var(--low);border-color:rgba(255,165,61,.38)}
+.st.off{color:var(--ink3)}
+.rm-sel{background:rgba(255,255,255,.04);color:var(--ink2);border:1px solid var(--line);border-radius:7px;
+  padding:2px 6px;font-size:12px;font-family:inherit;outline:none;margin-left:8px;cursor:pointer}
+.rm-sel option{background:#0d1425;color:#eaf1ff}
+.rm-wrap{max-height:430px;overflow:auto}
+.rm-wrap thead th{position:sticky;top:0;background:#0c1322;z-index:1}
+.rmt td.h{white-space:normal;line-height:1.4}
+.lvb{font-size:11.5px;padding:1px 7px;border-radius:999px;border:1px solid var(--line);white-space:nowrap}
+.lvb.lv0{color:var(--ink3)}
+.lvb.lv1,.lvb.lv2{color:var(--cyan);border-color:rgba(61,220,255,.35)}
+.lvb.lv3,.lvb.lv4{color:var(--ok);border-color:rgba(34,211,165,.38)}
+.lvb.lv5{color:var(--violet);border-color:rgba(124,92,255,.5)}
+.rmt th.ck,.rmt td.ck{width:24px;padding:0 2px 0 0;text-align:left}
+.rmt input[type=checkbox],.rm-bar input[type=checkbox]{width:14px;height:14px;accent-color:var(--cyan);cursor:pointer;vertical-align:-2px}
+.rm-bar{display:flex;align-items:center;gap:10px;padding-top:10px;margin-top:4px;border-top:1px solid var(--line2);font-size:12.5px;color:var(--ink2)}
+.rm-all{display:inline-flex;align-items:center;gap:6px;cursor:pointer;user-select:none}
+.rm-msg{color:var(--ink3);font-size:12px}
+.rm-run{margin-left:auto;border:0;border-radius:8px;padding:5px 18px;font-size:12.5px;font-weight:700;
+  font-family:inherit;color:#1c1204;background:linear-gradient(90deg,#ffb44d,#ff9a3d);cursor:pointer}
+.rm-run:hover{filter:brightness(1.06)}
+.rm-run:disabled{opacity:.5;cursor:default}
 .ev{display:flex;gap:12px;padding:9px 0;border-top:1px solid var(--line2)}
 .ev:first-child{border-top:0;padding-top:0}
 .ev .tm{width:50px;flex:none;font-size:12.5px;color:var(--ink3);font-variant-numeric:tabular-nums;padding-top:2px}
@@ -135,7 +169,7 @@ body.embed .wrap{padding:14px 24px 20px}
 <body><div class="wrap">
 
   <div class="ident">
-    <div class="l"><h1 id="site">读取中…</h1><div class="sep"></div><div class="meta" id="identMeta">读取中…</div></div>
+    <div class="l"><h1 id="site">配送站点</h1><div class="sep"></div><div class="meta" id="identMeta">读取中…</div></div>
     <div class="r">
       <span class="seg-pill" id="curShift">—</span>
       <span class="pill" id="livePill"><i class="dot"></i><span id="liveTxt">读取中…</span></span>
@@ -149,47 +183,60 @@ body.embed .wrap{padding:14px 24px 20px}
       <div class="s" id="gapS">—</div>
     </div>
     <div class="kpi grad" id="kpiRate">
-      <div class="k">时段达标率（加权） <span class="tag">门槛 95.0%</span></div>
+      <div class="k">时段达标率（加权） <span class="tag" id="rateTag">门槛 95.0%</span></div>
       <div class="v" id="rateV">—</div>
       <div class="s" id="rateS">—</div>
     </div>
     <div class="kpi warnc" id="kpiFail">
       <div class="k">未达标骑手 <span class="tag low" id="failTag">—</span></div>
       <div class="v" id="failV">—</div>
-      <div class="s">在线但没到 6 小时 / 18 单</div>
+      <div class="s" id="failS">没到 6 小时 / 18 单（含未上线）</div>
     </div>
   </div>
 
   <section class="card" style="margin-top:14px">
     <div class="card-hd">
       <h2><i class="mk"></i>今天的时间轴</h2>
-      <div class="note" id="bandNote">—</div>
-      <div class="ops"><a class="op" href="index.html?embed=1" target="_top">看明细</a></div>
+      <div class="note" style="display:flex;align-items:center;gap:10px">
+        <span id="bandNote">—</span>
+        <button class="op" id="refreshNow" title="立刻让服务端抓一轮最新数据">⟳ 立即刷新</button>
+      </div>
     </div>
     <div class="card-bd">
       <div class="segs" id="segs"></div>
-      <div class="chart">
-        <div class="lh"><b>九段达标率走势</b><span>Y 轴随实际值自适应（非 0 起）· 虚线＝95% 门槛 · 空心圈＝还没跑</span></div>
-        <div id="chartBox"></div>
-      </div>
     </div>
   </section>
 
   <div class="cols">
     <section class="card">
-      <div class="card-hd"><h2><i class="mk"></i>翻盘还要多少</h2><div class="note">门槛 95%</div></div>
-      <div class="card-bd rows" id="calc"></div>
+      <div class="card-hd"><h2><i class="mk"></i>今日单量榜 TOP 10</h2><div class="note">按完成单排序</div></div>
+      <div class="card-bd"><table class="rkt">
+        <thead><tr><th>骑手</th><th>状态</th><th>完成单</th><th>有效单</th><th>有效时长</th></tr></thead>
+        <tbody id="rank"></tbody>
+      </table></div>
     </section>
     <section class="card">
-      <div class="card-hd"><h2><i class="mk"></i>从早到晚</h2><div class="note">只列会变的东西</div></div>
-      <div class="card-bd" id="events"></div>
+      <div class="card-hd"><h2><i class="mk"></i>提醒上线</h2>
+        <div class="note"><span id="remindNote">—</span><select id="remindSlot" class="rm-sel"></select></div></div>
+      <div class="card-bd">
+        <div class="rm-wrap"><table class="rkt rmt">
+          <thead><tr><th class="ck"></th><th>骑手</th><th>状态</th><th>配送中</th><th>排班时段</th><th>完成单</th><th>标准</th></tr></thead>
+          <tbody id="remindBody"></tbody>
+        </table></div>
+        <div class="rm-bar">
+          <label class="rm-all"><input type="checkbox" id="remindAll"><span>全选</span></label>
+          <span id="remindCnt">已选 0 人 · 名单 0 人</span>
+          <span id="remindMsg" class="rm-msg"></span>
+          <button id="remindRun" class="rm-run">执行</button>
+        </div>
+      </div>
     </section>
   </div>
 
   <div class="foot">
-    <div><b>站点</b> <span id="footSite">—</span> · <b>TID</b> <span id="footTid">—</span></div>
+    <div><b>站点</b> <span id="footSite">配送站点</span> · <b>TID</b> <span id="footTid">—</span></div>
     <div><b>数据源</b> Aeolus 看板（60 秒自动刷新）· 快照 <span id="footTs">—</span></div>
-    <div><b>口径</b> 时段达标率＝全时段加权（门槛 95%）· 缺口＝应排 − 实出</div>
+    <div><b>口径</b> 时段达标率＝全时段加权（门槛 <span id="footTh">95</span>%）· 缺口＝应排 − 活跃</div>
   </div>
 </div>
 
@@ -198,6 +245,9 @@ var SHIFTS=[["凌晨1","00:00"],["早餐1","06:00"],["早餐2","08:00"],["午高
             ["下午茶1","13:30"],["下午茶2","15:30"],["晚高峰","17:30"],["夜宵1","20:00"],["夜宵2","22:00"]];
 var ST={names:[],rate:[],ongoing:[],agg:'—',aggNote:'',gap:{},gapTxt:'',failN:null,att:null,fee:null,
         dt:'',curShift:'',vSub:'',tid:0,prevRate:null};
+var RM={rows:[],slot:null,bound:false,sel:{},curList:[]};
+var STD={orders:18,hours:6,periodTh:95,scaleTh:95};   /* 当月标准/门槛（c2_state 下发，缺省取 12 月值） */
+var PM={};                                           /* 时段名 → {s:起始分钟,e:结束分钟}（按名对齐，不靠下标） */
 
 function esc(s){return String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');}
 function num(s){var m=String(s==null?'':s).replace(/[,\s]/g,'').match(/-?[\d.]+/);return m?Number(m[0]):null;}
@@ -206,6 +256,10 @@ function hhmm(s){return s?s.slice(11,19)||s:'';}
 function parse(html){
   var doc=new DOMParser().parseFromString(html,'text/html');
   var root=doc.querySelector('.site-block')||doc;
+  /* 提醒上线名单：看板内嵌的 JSON（script.remind-json） */
+  RM.rows=[];
+  var rj=doc.querySelector('script.remind-json');
+  if(rj){ try{ RM.rows=(JSON.parse(rj.textContent).rows)||[]; }catch(e){ RM.rows=[]; } }
   var sb=doc.querySelector('.site-block[data-tid]'); if(sb){
     ST.tid=parseInt(sb.dataset.tid||'0',10);
     var nm=doc.querySelector('.site-block .site-name, .site-block h2');
@@ -241,6 +295,17 @@ function parse(html){
     if(n){ST.gapTxt=n.textContent.replace('缺口','').trim(); n.remove();}
     ST.gap[k.textContent.trim()]=num(v.textContent);
   });
+  /* 今日单量榜：档位达成表每行 = 姓名/状态/档位/在线时长/完单/… */
+  ST.rank=[];
+  root.querySelectorAll('[data-pane="level"] tbody tr').forEach(function(tr){
+    var td=tr.querySelectorAll('td'); if(td.length<9) return;
+    var nm=(td[0].textContent||'').replace(/改\d+\/无\d+/g,'').replace(/\s+/g,'').trim(); if(!nm) return;
+    var m=(td[4].textContent||'').match(/(\d+)\s*单/);
+    var cnt=Number(tr.dataset.cnt||(m?m[1]:0)), eff=Number(tr.dataset.eff||(m?m[1]:0));
+    ST.rank.push({n:nm, st:(td[1].textContent||'').trim(), cnt:cnt, eff:eff,
+                  on:(td[3].textContent||'').replace(/\s+/g,'').trim()});
+  });
+
   /* 未达标人数 */
   ST.failN=null; var fdh=root.querySelector('.faildet-hd');
   if(fdh){var m=fdh.textContent.match(/（\s*(\d+)\s*人）/); if(m) ST.failN=Number(m[1]);}
@@ -249,27 +314,43 @@ function parse(html){
   ST.vSub=vs?vs.textContent.replace(/\s+/g,' ').trim():'';
   var t=vm?vm.textContent.replace(/\s+/g,' '):''; var ma=t.match(/出勤率\s*([\d.]+)%/); ST.att=ma?Number(ma[1]):null;
   var jd=root.querySelector('.judge'), jt=jd?jd.textContent.replace(/\s+/g,' '):'';
-  var mj=jt.match(/达标\s*(\d+)\s*人/); ST.passN=mj?Number(mj[1]):null;
-  var mk=jt.match(/门槛\s*(\d+)\s*人/); ST.needN=mk?Number(mk[1]):null;
   var fb=root.querySelector('.feebar'), ft=fb?fb.textContent.replace(/\s+/g,' '):'';
+  var mj=jt.match(/规模门槛\s*(\d+)\s*人/)||jt.match(/达标\s*(\d+)\s*人/); ST.passN=mj?Number(mj[1]):null;
+  var mk=ft.match(/门槛\s*(\d+)/)||jt.match(/门槛\s*(\d+)\s*人/); ST.needN=mk?Number(mk[1]):null;
   var mf=ft.match(/达成率\s*([\d.]+)%/); ST.fee=mf?Number(mf[1]):null;
+  /* 当月标准/时段门槛（老路径兜底：从「全天达成」基准行与 .aggr 文案里取） */
+  try{
+    var sub0=(root.querySelector('.card-hd .sub')||{}).textContent||'';
+    var mb=sub0.match(/基准\s*(\d+(?:\.\d+)?)h\s*\/\s*(\d+)\s*单/);
+    if(mb){ STD.hours=Number(mb[1]); STD.orders=Number(mb[2]); }
+    var agtxt=(root.querySelector('.aggr')||{}).textContent||'';
+    var mt=agtxt.match(/(?:≥|<)\s*(\d+(?:\.\d+)?)\s*%/);
+    if(mt) STD.periodTh=Number(mt[1]);
+  }catch(e){}
 }
 
 function toMin(hhmm){var p=String(hhmm||'0:0').split(':');return (+p[0])*60+(+p[1]||0);}
-function shiftState(i){
-  var d=new Date(), nowMin=d.getHours()*60+d.getMinutes();
+function hm2(min){min=Math.round(min);var h=Math.floor(min/60)%24,m=min%60;return (h<10?'0':'')+h+':'+(m<10?'0':'')+m;}
+/* 时段窗口：优先用 c2_state 下发的 periods_meta（按名取，不受时段列表长度影响），缺省回落 SHIFTS 下标 */
+function winOf(i){
+  var nm=ST.names[i];
+  if(nm && PM[nm]) return {start:PM[nm].s, end:PM[nm].e, tm:hm2(PM[nm].s)};
   var start=SHIFTS[i]?toMin(SHIFTS[i][1]):0;
   var end=(i+1<SHIFTS.length&&SHIFTS[i+1])?toMin(SHIFTS[i+1][1]):24*60;
-  if(nowMin>=start&&nowMin<end) return 'now';
-  if(nowMin<start) return 'future';
+  return {start:start, end:end, tm:SHIFTS[i]?SHIFTS[i][1]:''};
+}
+function shiftState(i){
+  var d=new Date(), nowMin=d.getHours()*60+d.getMinutes();
+  var w=winOf(i);
+  if(nowMin>=w.start&&nowMin<w.end) return 'now';
+  if(nowMin<w.start) return 'future';
   var r=ST.rate[i];
-  return (r===null||r===undefined)?'future':(r>=95?'ok':'low');
+  return (r===null||r===undefined)?'future':(r>=STD.periodTh?'ok':'low');
 }
 
 function shiftWindow(i){
-  var start=SHIFTS[i]?toMin(SHIFTS[i][1]):0;
-  var end=(i+1<SHIFTS.length&&SHIFTS[i+1])?toMin(SHIFTS[i+1][1]):24*60;
-  return {start:start,end:end};
+  var w=winOf(i);
+  return {start:w.start,end:w.end};
 }
 function nowMinF(){var d=new Date();return d.getHours()*60+d.getMinutes()+d.getSeconds()/60;}
 function hmStr(min){min=Math.max(0,Math.round(min));return Math.floor(min/60)+'小时'+(min%60)+'分钟';}
@@ -280,18 +361,19 @@ function shiftElapsed(i){
 
 function renderSegs(){
   var html='';
+  var TH=STD.periodTh;
   ST.names.forEach(function(nm,i){
     var st=shiftState(i), r=ST.rate[i];
     var pct=(r==null?0:Math.max(0,Math.min(100,r)));
-    var tm=SHIFTS[i]?SHIFTS[i][1]:'';
-    var cap = st==='now'?'进行中':(st==='future'?'未开始':(r>=95?(r>=100?'已结束':'刚压门槛'):'已结束'));
-    var extra='', bar='<i style="width:'+pct+'%"></i><b style="left:95%"></b>';
+    var tm=winOf(i).tm;
+    var cap = st==='now'?'进行中':(st==='future'?'未开始':(r>=TH?(r>=100?'已结束':'刚压门槛'):'已结束'));
+    var extra='', bar='<i style="width:'+pct+'%"></i><b style="left:'+TH+'%"></b>';
     if(st==='now'){
       var el=shiftElapsed(i), w=shiftWindow(i), rem=w.end-nowMinF();
       cap='已过 '+Math.round(el*100)+'% · 剩 '+hmStr(rem);
       extra=' pulse';
       bar='<s style="width:'+(el*100).toFixed(1)+'%"></s><i style="width:'+pct+'%"></i>'
-         +'<b style="left:95%"></b><u style="left:'+(el*100).toFixed(1)+'%"></u>';
+         +'<b style="left:'+TH+'%"></b><u style="left:'+(el*100).toFixed(1)+'%"></u>';
     }
     html+='<div class="seg '+st+'">'
         + '<div class="nm">'+esc(nm)+'</div>'
@@ -303,128 +385,133 @@ function renderSegs(){
   document.getElementById('segs').innerHTML=html;
   var done=ST.names.filter(function(_,i){var st=shiftState(i);return st==='ok'||st==='low';}).length;
   var ok=ST.names.filter(function(_,i){var st=shiftState(i);return st==='ok';}).length;
-  document.getElementById('bandNote').textContent='已跑 '+done+' 段 · 达标 '+ok+' 段 · 门槛线 95%';
+  document.getElementById('bandNote').textContent='已跑 '+done+' 段 · 达标 '+ok+' 段 · 门槛线 '+TH+'%';
 }
 
-/* 折线：100%→顶部；底线随实际值自适应（最低值低于 40% 时下限下探，避免点画到画外） */
-function renderChart(){
-  var n=ST.names.length||9;
-  var W=1400, TOP=40, BOT=170, P100=100;
-  var _vals=ST.rate.filter(function(v){return v!=null&&!isNaN(v);});
-  var _lo=_vals.length?Math.min.apply(null,_vals):40;
-  var P40=Math.min(40, Math.max(0, Math.floor(_lo/10)*10-5));
-  var ticks=[P100,75,50]; if(P40<40){ticks.push(P40);}
-  function Y(pc){return (TOP+(P100-pc)*(BOT-TOP)/(P100-P40)).toFixed(1);}
-  var xs=[]; for(var i=0;i<n;i++){ xs.push(n===1?70:60+i*(1340-60)/(n-1)); }
-  var pts=[], lastRun=-1;
-  for(var i=0;i<n;i++){
-    var r=ST.rate[i];
-    if(r==null){ continue; }
-    pts.push([xs[i], Number(Y(r)), ST.names[i], r, i]);
-    lastRun=i;
-  }
-  if(!pts.length){ document.getElementById('chartBox').innerHTML='<div style="color:#62718a;font-size:13px;padding:12px 0">还没有时段数据</div>'; return; }
-  var line=pts.map(function(p,k){return (k?'L':'M')+p[0].toFixed(0)+','+p[1];}).join(' ');
-  var area=line+' L'+pts[pts.length-1][0].toFixed(0)+','+BOT+' L'+pts[0][0].toFixed(0)+','+BOT+' Z';
-  var gate=Number(Y(95));
-  var lowest=pts.reduce(function(a,b){return a[3]<=b[3]?a:b;});
-  var cur=pts[pts.length-1];
-
-  var dots=pts.map(function(p){
-    var isLow=(p===lowest&&lowest[3]<95), isCur=(p===cur);
-    var s='';
-    if(isLow){ s+='<circle cx="'+p[0].toFixed(0)+'" cy="'+p[1]+'" r="11" fill="none" stroke="#ffa53d" stroke-opacity=".45" stroke-width="1.6"/>'
-                 + '<circle cx="'+p[0].toFixed(0)+'" cy="'+p[1]+'" r="5" fill="#ffa53d"/>'; }
-    else if(isCur){ s+='<circle cx="'+p[0].toFixed(0)+'" cy="'+p[1]+'" r="14" fill="none" stroke="#ff4d8d" stroke-opacity=".45" stroke-width="2"/>'
-                      + '<circle cx="'+p[0].toFixed(0)+'" cy="'+p[1]+'" r="6" fill="#ff4d8d"/>'; }
-    else { s+='<circle cx="'+p[0].toFixed(0)+'" cy="'+p[1]+'" r="4" fill="#eaf1ff"/>'; }
-    return s;
-  }).join('');
-
-  var future='';
-  for(var i=lastRun+1;i<n;i++){
-    future+='<circle cx="'+xs[i].toFixed(0)+'" cy="164" r="4.6" fill="none" stroke="#4b5972" stroke-width="1.8"/>';
-  }
-  var labels=ST.names.map(function(nm,i){
-    var col=(i===lastRun)?'#ff4d8d':(ST.rate[i]==null?'#4b5972':(ST.rate[i]<95?'#ffa53d':'#9aabc4'));
-    var fw=(i===lastRun)?' font-weight="700"':'';
-    return '<text x="'+xs[i].toFixed(0)+'" y="200" fill="'+col+'"'+fw+'>'+esc(nm)+'</text>';
-  }).join('');
-
-  document.getElementById('chartBox').innerHTML=
-   '<svg viewBox="0 0 1400 214" preserveAspectRatio="none" role="img" aria-label="九段达标率走势">'
-   +'<defs><linearGradient id="f" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#3ddcff" stop-opacity=".26"/><stop offset="100%" stop-color="#3ddcff" stop-opacity="0"/></linearGradient>'
-   +'<linearGradient id="s" x1="0" y1="0" x2="1" y2="0"><stop offset="0%" stop-color="#3ddcff"/><stop offset="100%" stop-color="#7c5cff"/></linearGradient></defs>'
-   +'<g stroke="rgba(255,255,255,.07)" stroke-width="1">'
-   +ticks.map(function(t){return '<line x1="46" y1="'+Y(t)+'" x2="1350" y2="'+Y(t)+'"/>';}).join('')+'</g>'
-   +'<g fill="#62718a" font-size="12" text-anchor="end">'
-   +ticks.map(function(t){return '<text x="40" y="'+(Number(Y(t))+4)+'">'+t+'%</text>';}).join('')+'</g>'
-   +'<line x1="46" y1="'+gate+'" x2="1350" y2="'+gate+'" stroke="#ff4d8d" stroke-width="1.4" stroke-dasharray="7 7" opacity=".8"/>'
-   +'<text x="52" y="'+(gate-9)+'" fill="#ff4d8d" font-size="12.5" font-weight="700">门槛 95%</text>'
-   +'<path d="'+area+'" fill="url(#f)"/>'
-   +'<path d="'+line+'" fill="none" stroke="url(#s)" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>'
-   +dots+future
-   +'<g fill="#9aabc4" font-size="13" text-anchor="middle">'+labels+'</g></svg>';
-}
 
 function renderKpi(){
   var gapV=ST.gap['应排人数'], actV=ST.gap['活跃人数'], schedV=ST.gap['当天排班人数'], siteV=ST.gap['站点人数'];
   var gap=ST.gapTxt||((gapV!=null&&actV!=null)?String(gapV-actV):'—');
   document.getElementById('gapV').innerHTML=esc(gap)+'<small>人</small>';
-  document.getElementById('gapS').textContent='应排 '+(gapV==null?'—':gapV)+' · 排班 '+(schedV==null?'—':schedV)+' · 实出 '+(actV==null?'—':actV);
+  document.getElementById('gapS').textContent='应排 '+(gapV==null?'—':gapV)+' · 排班 '+(schedV==null?'—':schedV)+' · 活跃 '+(actV==null?'—':actV);
   document.getElementById('gapTag').textContent=(Number(gap)>0?'低于应排':'已满');
   document.getElementById('kpiGap').className='kpi '+(Number(gap)>0?'bad':'good');
 
   var agg=num(ST.agg);
+  var TH=STD.periodTh;
   document.getElementById('rateV').innerHTML=(agg==null?'—':agg.toFixed(1))+'<small>%</small>';
-  var need=(ST.needN!=null?ST.needN:(gapV!=null?Math.round(gapV*0.95):null));
+  document.getElementById('rateTag').textContent='门槛 '+TH.toFixed(1)+'%';
+  var need=(ST.needN!=null?ST.needN:(gapV!=null?Math.round(gapV*TH/100):null));
   document.getElementById('rateS').textContent=(ST.passN!=null?'达标 '+ST.passN+' 人':'')+(need?' · 门槛 '+need+' 人':'');
-  document.getElementById('kpiRate').className='kpi '+(agg!=null&&agg>=95?'good':'bad');
-  document.getElementById('kpiRate').style.borderColor=agg!=null&&agg<95?'rgba(255,77,141,.34)':'';
+  document.getElementById('kpiRate').className='kpi '+(agg!=null&&agg>=TH?'good':'bad');
+  document.getElementById('kpiRate').style.borderColor=agg!=null&&agg<TH?'rgba(255,77,141,.34)':'';
 
   var fn=ST.failN;
   document.getElementById('failV').innerHTML=(fn==null?'—':fn)+'<small>人</small>';
   document.getElementById('failTag').textContent=fn?'要跟':'无';
+  document.getElementById('failS').textContent='没到 '+STD.hours+' 小时 / '+STD.orders+' 单（含未上线）';
   document.getElementById('kpiFail').className='kpi '+(fn?'warnc':'good');
+  var ft=document.getElementById('footTh'); if(ft) ft.textContent=String(TH);
 }
 
-function renderCalc(){
-  var rows=[], n=ST.names.length, done=0, ok=0, bads=[];
-  ST.names.forEach(function(nm,i){
-    var st=shiftState(i); if(st!=='ok'&&st!=='low') return;   /* 未开始/进行中都不算欠账 */
-    var r=ST.rate[i]; if(r==null) return;
-    done++; if(r>=95) ok++; else bads.push([nm,r]);
-  });
-  var agg=num(ST.agg);
-  var nowName=ST.names.filter(function(_,i){return shiftState(i)==='now';})[0];
-  var nowRate=null, nowIdx=-1;
-  ST.names.forEach(function(nm,i){ if(shiftState(i)==='now'){ nowRate=ST.rate[i]; nowIdx=i; }});
-  rows.push(['已跑完 '+done+' 段 · 达标','<b>'+(done?ok+' 段':'—')+'</b>']);
-  if(bads.length) rows.push([bads.length===1?'唯一没达标的已跑段':'没达标的已跑段（'+bads.length+' 段）',
-    '<b class="hot">'+bads.map(function(b){return esc(b[0])+' '+b[1]+'%';}).join(' · ')+'</b>']);
-  rows.push(['当前加权','<b class="'+(agg!=null&&agg<95?'hot':'good')+'">'+(agg==null?'—':agg.toFixed(1)+'%')+'</b>']);
-  var fut=ST.names.filter(function(_,i){return shiftState(i)==='future';});
-  if(fut.length) rows.push(['还没跑的段','<b>'+fut.map(esc).join(' · ')+'</b>']);
-  if(nowName) rows.push([nowName+'（进行中）','<b class="'+(nowRate!=null&&nowRate>=95?'good':'hot')+'">'+(nowRate==null?'已跑完待结算':nowRate+'% · 差 '+(95-nowRate).toFixed(1)+' 个点')+'</b>']);
-  rows.push(['后段要多少才够 95%','<b>按各段权重算</b>']);
-  document.getElementById('calc').innerHTML=rows.map(function(r){return '<div class="row"><span>'+r[0]+'</span>'+r[1]+'</div>';}).join('');
+function renderRank(){
+  var box=document.getElementById('rank'); if(!box) return;
+  var list=(ST.rank||[]).slice().sort(function(a,b){return b.cnt-a.cnt || b.eff-a.eff;}).slice(0,10);
+  if(!list.length){ box.innerHTML='<tr><td colspan="5" class="empty">还没有单量数据</td></tr>'; return; }
+  box.innerHTML=list.map(function(r){
+    var st=r.st||'—', cls=st.indexOf('上班')===0?'on':(st.indexOf('下班')===0?'off':(st.indexOf('小休')===0||st.indexOf('申请')>=0?'rest':'off'));
+    return '<tr><td>'+esc(r.n)+'</td>'
+      +'<td><span class="st '+cls+'">'+esc(st)+'</span></td>'
+      +'<td class="c">'+r.cnt+'</td>'
+      +'<td class="v">'+r.eff+'</td>'
+      +'<td class="h">'+esc(r.on||'—')+'</td></tr>';
+  }).join('');
 }
-
-function renderEvents(){
-  var evs=[];
-  ST.names.forEach(function(nm,i){
-    var st=shiftState(i); if(st==='future') return;          /* 未开始的不进事件流 */
-    var r=ST.rate[i]; if(r==null) return;
-    var tm=SHIFTS[i]?SHIFTS[i][1]:'';
-    var tag = st==='now' ? '<i class="tag warn">进行中</i>' : (r>=95?'<i class="tag ok">过了</i>':'<i class="tag low">欠账</i>');
-    var say = st==='now' ? ('已跑到 '+Number(r).toFixed(1)+'%，门槛 95.0%') : (r>=95?'全段达标':'比门槛低 '+(95-r).toFixed(1)+' 个点');
-    evs.push({tm:tm,b:nm+' '+Number(r).toFixed(1)+'%',s:say,tag:tag,ord:i});
+function rmKey(r){return String(r.id||r.name);}
+function rmMsg(t){var e=document.getElementById('remindMsg'); if(e) e.textContent=t||'';}
+function rmSync(){
+  var list=RM.curList||[];
+  var keys=list.map(rmKey).filter(function(k){return RM.sel[k];});
+  var all=document.getElementById('remindAll');
+  if(all) all.checked = list.length>0 && keys.length===list.length;
+  var c=document.getElementById('remindCnt');
+  if(c) c.textContent='已选 '+keys.length+' 人 · 名单 '+list.length+' 人';
+}
+function rmBind(){
+  if(RM.runBound) return;
+  RM.runBound=true;
+  var body=document.getElementById('remindBody');
+  body.addEventListener('change', function(e){
+    var c=e.target.closest?e.target.closest('.rmck'):null;
+    if(!c) return;
+    if(c.checked) RM.sel[c.dataset.k]=1; else delete RM.sel[c.dataset.k];
+    rmSync();
   });
-  evs.reverse();
-  document.getElementById('events').innerHTML=evs.map(function(e){
-    return '<div class="ev"><div class="tm">'+esc(e.tm)+'</div><div class="bd"><b>'+esc(e.b)+'</b>'
-      +'<span>'+esc(e.s)+' '+e.tag+'</span></div></div>';
-  }).join('')||'<div style="color:#62718a;font-size:13px">暂无数据</div>';
+  document.getElementById('remindAll').addEventListener('change', function(e){
+    var on=e.target.checked;
+    (RM.curList||[]).forEach(function(r){ var k=rmKey(r); if(on) RM.sel[k]=1; else delete RM.sel[k]; });
+    renderRemind();
+  });
+  document.getElementById('remindRun').addEventListener('click', function(){
+    var list=RM.curList||[];
+    var pick=list.filter(function(r){return RM.sel[rmKey(r)];});
+    if(!pick.length){ rmMsg('请先勾选骑手（可点全选）'); return; }
+    var ids=pick.map(function(r){return String(r.id||'');}).filter(Boolean);
+    if(!ids.length){ rmMsg('名单缺少骑手ID，无法提醒'); return; }
+    var btn=document.getElementById('remindRun');
+    btn.disabled=true; rmMsg('提醒中…（'+ids.length+' 人）');
+    fetch('api/remind',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({ids:ids})})
+      .then(function(r){ return r.json(); })
+      .then(function(d){
+        btn.disabled=false;
+        if(d && d.ok){ rmMsg('✅ '+(d.msg||'已提醒')); RM.sel={}; renderRemind(); }
+        else rmMsg('❌ '+((d&&(d.msg||d.err))||'提醒失败'));
+      })
+      .catch(function(e){ btn.disabled=false; rmMsg('❌ 网络错误：'+e.message); });
+  });
+}
+function renderRemind(){
+  rmBind();
+  var sel=document.getElementById('remindSlot');
+  var cur=ST.curShift||'';
+  var names=(ST.names&&ST.names.length)?ST.names.slice():SHIFTS.map(function(s){return s[0];});
+  var h='';
+  names.forEach(function(nm){ h+='<option value="'+nm+'">'+nm+(nm===cur?'（当前）':'')+'</option>'; });
+  h+='<option value="__all">全部时段</option>';
+  sel.innerHTML=h;
+  var want = (RM.slot && (RM.slot==='__all' || names.indexOf(RM.slot)>=0)) ? RM.slot
+           : (names.indexOf(cur)>=0 ? cur : '__all');
+  sel.value=want;
+  if(!RM.bound){ RM.bound=true; sel.addEventListener('change', function(){ RM.slot=sel.value; rmMsg(''); renderRemind(); }); }
+
+  var list;
+  if(want==='__all') list=RM.rows.filter(function(r){return !r.rest;});
+  else list=RM.rows.filter(function(r){return (r.sched||[]).indexOf(want)>=0;});
+  list=list.slice().sort(function(a,b){return String(a.name).localeCompare(String(b.name),'zh-Hans-CN');});
+  RM.curList=list;
+  /* 名单变了：剔掉不在当前名单里的勾选 */
+  var alive={}; list.forEach(function(r){ alive[rmKey(r)]=1; });
+  Object.keys(RM.sel).forEach(function(k){ if(!alive[k]) delete RM.sel[k]; });
+  var note = want==='__all' ? ('全部未上线 '+list.length+' 人（不含休息）')
+           : ((want===cur?'当前时段 ':'')+want+' · 未上线 '+list.length+' 人');
+  document.getElementById('remindNote').textContent=note;
+  var body=document.getElementById('remindBody');
+  if(!list.length){ body.innerHTML='<tr><td colspan="7" class="empty">该时段没有未上线的骑手</td></tr>'; rmSync(); return; }
+  body.innerHTML=list.map(function(r){
+    var st=r.work||'下班';
+    var cls=st.indexOf('上班')===0||st==='上线'?'on':(st.indexOf('小休')===0?'rest':'off');
+    var sched=(r.sched||[]).length ? (r.sched||[]).join('·') : (r.rest?'休息':'未排');
+    var k=rmKey(r);
+    return '<tr><td class="ck"><input type="checkbox" class="rmck" data-k="'+esc(k)+'"'+(RM.sel[k]?' checked':'')+'></td>'
+      +'<td>'+esc(r.name)+'</td>'
+      +'<td><span class="st '+cls+'">'+esc(st)+'</span></td>'
+      +'<td class="c">'+r.delivering+'</td>'
+      +'<td class="h">'+esc(sched)+'</td>'
+      +'<td class="c">'+r.orders+'单</td>'
+      +'<td><span class="lvb lv'+r.level+'" title="'+esc(r.std_txt||'')+'">'+esc(r.level_label||('标准'+r.level))+'</span></td>'
+      +'</tr>';
+  }).join('');
+  rmSync();
 }
 
 function renderTop(){
@@ -438,24 +525,95 @@ function renderTop(){
   var pill=document.getElementById('livePill');
   pill.classList.remove('stale');
   document.getElementById('liveTxt').textContent='看板 60 秒 · 数据 '+(ST.dt?ST.dt.slice(11):'—');
+  updateFresh();
+}
+
+/* 数据时效：停更 >5 分钟就把右上角 pill 变黄并写明最后更新时间（对齐 index 看板的 stale-badge 口径） */
+function updateFresh(){
+  var pill=document.getElementById('livePill'), txt=document.getElementById('liveTxt');
+  if(!pill||!txt||!ST.dt) return;
+  var ts=new Date(String(ST.dt).replace(' ','T'));
+  var age=(Date.now()-ts.getTime())/60000;
+  if(isNaN(age)||age<5){ pill.classList.remove('stale'); return; }
+  pill.classList.add('stale');
+  var hhmm=String(ST.dt).slice(11,16);
+  var h=new Date().getHours();
+  var quiet=(h>=2&&h<6);
+  txt.textContent=quiet?('🌙 夜间静默 02:00–06:00 · 数据停在 '+hhmm)
+                       :('⚠ 数据已 '+Math.round(age)+' 分钟未更新（最后 '+hhmm+'）');
 }
 
 var lastOk=0;
 function stale(){ document.getElementById('livePill').classList.add('stale');
   document.getElementById('liveTxt').textContent='读不到看板数据，60 秒后重试'; }
 
+function applyState(d){
+  ST.names=d.periods||[];
+  ST.ongoing=d.ongoing||[];
+  ST.rate=d.rate||[];
+  ST.agg=(d.agg==null?'—':d.agg);
+  ST.gap=d.gap||{};
+  ST.gapTxt=(d.gap_txt==null?'':String(d.gap_txt));
+  ST.failN=(d.fail_n==null?null:d.fail_n);
+  ST.passN=(d.pass_n==null?null:d.pass_n);
+  ST.needN=(d.need_n==null?null:d.need_n);
+  ST.rank=d.rank||[];
+  ST.dt=d.dt||'';
+  ST.tid=d.tid||0;
+  ST.curShift=d.cur_shift||'';
+  RM.rows=((d.remind||{}).rows)||[];
+  if(d.std){
+    STD.orders=d.std.orders||STD.orders;
+    STD.hours=d.std.hours||STD.hours;
+    STD.periodTh=(d.std.period_th==null?STD.periodTh:d.std.period_th);
+    STD.scaleTh=(d.std.scale_th==null?STD.scaleTh:d.std.scale_th);
+  }
+  PM={};
+  (d.periods_meta||[]).forEach(function(p){ PM[p.name]={s:Math.round(p.start*60),e:Math.round(p.end*60)}; });
+  if(d.site){
+    document.getElementById('site').textContent=d.site;
+    var fs=document.getElementById('footSite'); if(fs) fs.textContent=d.site;
+  }
+}
+function paintAll(){ renderTop(); renderKpi(); renderSegs(); renderRank(); renderRemind(); }
 function load(){
+  fetch('api/c2_state?t='+Date.now(),{cache:'no-store'})
+    .then(function(r){ if(!r.ok) throw new Error('HTTP '+r.status); return r.json(); })
+    .then(function(d){
+      if(!d||d.ok===false) throw new Error('bad state');
+      applyState(d); lastOk=Date.now(); paintAll();
+    })
+    .catch(function(){ loadLegacy(); });
+}
+/* 兜底：/api/c2_state 不可用时仍解析 index.html 的表格 DOM（老路径） */
+function loadLegacy(){
   fetch('index.html?t='+Date.now(),{cache:'no-store'})
     .then(function(r){return r.text();})
     .then(function(h){
       if(!h||h.length<500){ stale(); return; }
-      parse(h); lastOk=Date.now();
-      renderTop(); renderKpi(); renderSegs(); renderChart(); renderCalc(); renderEvents();
+      parse(h); lastOk=Date.now(); paintAll();
     })
     .catch(stale);
 }
+function refreshNow(){
+  var b=document.getElementById('refreshNow');
+  if(!b||b.dataset.busy) return;
+  b.dataset.busy='1'; var old=b.textContent; b.textContent='⟳ 刷新中…';
+  fetch('api/refresh_now',{method:'POST'}).then(function(r){return r.json();})
+    .then(function(d){
+      b.dataset.busy='';
+      if(d&&d.ok&&d.updated){ b.textContent='⟳ 已刷新'+(d.at?' '+d.at:''); load(); }
+      else if(d&&d.ok){ b.textContent='⟳ '+(d.msg||'已触发，稍候自动更新'); load(); }
+      else { b.textContent='⟳ '+((d&&(d.err||d.msg))||'刷新失败'); }
+      setTimeout(function(){ b.textContent=old; }, 3500);
+    })
+    .catch(function(){ b.dataset.busy=''; b.textContent='⟳ 刷新失败'; setTimeout(function(){ b.textContent=old; }, 3500); });
+}
+document.getElementById('refreshNow').addEventListener('click', refreshNow);
 load();
 setInterval(load, 60000);
+/* 数据时效每 15 秒检查一次（停更变黄角标） */
+setInterval(function(){ try{ updateFresh(); }catch(e){} }, 15000);
 /* 进行中时段的「已过时间 / 剩余」每 20 秒推进一次，不必等整页刷新 */
 setInterval(function(){ try{ renderSegs(); }catch(e){} }, 20000);
 </script>

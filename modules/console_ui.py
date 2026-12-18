@@ -346,7 +346,7 @@ class ConsoleUI:
         except Exception:
             pass
         val = simpledialog.askstring(
-            '公网访问地址', '填写公网看板地址（如 http://39.106.200.1:24490/）\n'
+            '公网访问地址', '填写公网看板地址（如 http://your-host:8765/）\n'
             '没有公网穿透就留空 = 不显示',
             parent=self.root, initialvalue=cur)
         if val is None:

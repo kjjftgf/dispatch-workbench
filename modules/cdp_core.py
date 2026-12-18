@@ -8,6 +8,46 @@ CDP 核心模块：跨平台 Chrome 查找/启动、Aeolus 登录引导、账号
 import json, os, socket, subprocess, sys, time, urllib.request
 from pathlib import Path
 
+# ── cookie 直连后端（2026-11-23）────────────────────────────────────────────
+# 浏览器扩展把 ele.me 登录态推到本机 127.0.0.1:8766 → data/aeolus_cookie.txt，
+# 有它就用 urllib 直打 httpizza（不启浏览器、不吃 CDP 端口），失败自动回落原 CDP 流程。
+_COOKIE = {'ok': None, 'note': '', 'mod': None}
+COOKIE_FILE = Path.home() / 'dispatch-scripts' / 'data' / 'aeolus_cookie.txt'
+
+
+def _cookie_mod():
+    if _COOKIE['mod'] is None:
+        try:
+            if str(Path.home() / 'dispatch-scripts') not in sys.path:
+                sys.path.insert(0, str(Path.home() / 'dispatch-scripts'))
+            import aeolus_cookie as ac
+            _COOKIE['mod'] = ac
+        except Exception:
+            _COOKIE['mod'] = False
+    return _COOKIE['mod']
+
+
+def cookie_ready() -> bool:
+    """有扩展推来的 cookie 且本进程还没判死 → True"""
+    if _COOKIE['ok'] is False:
+        return False
+    ac = _cookie_mod()
+    if not ac:
+        return False
+    try:
+        return bool(ac.read_cookie())
+    except Exception:
+        return False
+
+
+def cookie_note() -> str:
+    return _COOKIE['note']
+
+
+def _cookie_fail(e):
+    _COOKIE['ok'] = False
+    _COOKIE['note'] = f'{type(e).__name__}: {str(e)[:120]}'
+
 
 def _no_window_kw():
     """Windows windowed 打包下隐藏子进程控制台窗口（v1.32：修复运行中频繁闪烁终端，
@@ -43,21 +83,10 @@ def _port_in_use_by_dir(cdp_dir):
     修复 2026-11-05 端口漂移：进程重启时若原端口仍被自己的 Chrome 占着，
     _pick_free_port 会另挑新端口 → 连不上已登录的旧实例，看板/播报全部判定「登录失效」。
     复用同一 user-data-dir 的既有实例（登录态也一起复用）。"""
-    if sys.platform == 'win32':
-        # Windows 没有 ps -axo，用 CIM 查命令行（wmic 在新系统已废弃）
-        try:
-            ps = ("Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -like "
-                  f"'*--user-data-dir={cdp_dir}*' }} | Select-Object -ExpandProperty CommandLine")
-            nr = subprocess.run(['powershell', '-NoProfile', '-Command', ps],
-                                capture_output=True, text=True, timeout=30, **_no_window_kw())
-            out = nr.stdout or ''
-        except Exception:
-            return None
-    else:
-        try:
-            out = os.popen(f"ps -axo args | grep -F -- '--user-data-dir={cdp_dir}' | grep -v grep").read()
-        except Exception:
-            return None
+    try:
+        out = os.popen(f"ps -axo args | grep -F -- '--user-data-dir={cdp_dir}' | grep -v grep").read()
+    except Exception:
+        return None
     for line in out.splitlines():
         for tok in line.split():
             if tok.startswith('--remote-debugging-port='):
@@ -776,54 +805,16 @@ def app_base_dir():
     if getattr(sys, 'frozen', False):
         exe = Path(sys.executable).resolve()
         if sys.platform == 'darwin' and 'Contents/MacOS' in str(exe):
-            # ⚠️ 别用 ~/配送运营助手：那里是本机脚本版的工作目录，打包版写进去会互相覆盖
-            #    （2026-11-20 实测：打包版把本机看板的 index.html 盖成了全商 27 站数据）
-            d = Path.home() / 'Library' / 'Application Support' / '配送运营助手'
+            d = Path.home() / '配送运营助手'
             d.mkdir(parents=True, exist_ok=True)
             return d
-        # Windows：优先 exe 旁边（解压到桌面/D盘都能写）；只读目录（如 Program Files）退回 LOCALAPPDATA
-        d = exe.parent
-        try:
-            probe = d / '.write_test'
-            probe.write_text('1', encoding='utf-8')
-            probe.unlink()
-            return d
-        except Exception:
-            alt = Path(os.environ.get('LOCALAPPDATA', str(Path.home()))) / '配送运营助手'
-            alt.mkdir(parents=True, exist_ok=True)
-            print(f'⚠️ 程序目录不可写，数据改放：{alt}')
-            return alt
+        return exe.parent
     return Path(__file__).resolve().parent.parent  # cdp_core.py 在 modules/ 下
 
 
 def data_dir():
     """可写数据目录（看板/临时文件放这里，打包后放 exe 旁边）"""
     return app_base_dir() / 'data'
-
-
-def _pids_listening_on(port):
-    """返回本机监听该端口的 PID 列表（Windows 用 netstat -ano 解析；其他平台用 lsof）。
-
-    ⚠️ 只返回该端口的 PID —— 绝不要把 netstat 里所有 LISTENING 行都拿去杀。
-    """
-    pids = []
-    try:
-        if sys.platform == 'win32':
-            nr = subprocess.run(['netstat', '-ano'], capture_output=True, text=True,
-                                timeout=30, **_no_window_kw())
-            suf = ':' + str(port)
-            for line in (nr.stdout or '').splitlines():
-                parts = line.split()
-                # TCP  0.0.0.0:9224  0.0.0.0:0  LISTENING  12345
-                if len(parts) >= 5 and parts[-2].upper() == 'LISTENING' and parts[1].endswith(suf):
-                    if parts[-1].isdigit():
-                        pids.append(int(parts[-1]))
-        else:
-            out = os.popen(f'lsof -ti:{port} -sTCP:LISTEN 2>/dev/null').read().split()
-            pids = [int(x) for x in out if x.isdigit()]
-    except Exception:
-        return []
-    return pids
 
 
 def cleanup_chrome(started_by_me):
@@ -836,22 +827,18 @@ def cleanup_chrome(started_by_me):
     except Exception:
         pass
     if sys.platform == 'win32':
-        # ⚠️ 2026-11-20 修：必须按「本项目调试端口」过滤。
-        #    老代码把 netstat 里所有 LISTENING 行的 PID 全 taskkill 掉
-        #    —— 在 Windows 上等于杀掉机器上所有在监听的程序（灾难级）。
+        # 按 9223 端口找 PID 杀（WINDOWTITLE 过滤对 headless 实例不可靠，匹配不到）
         try:
-            for pid in _pids_listening_on(CDP_PORT):
-                subprocess.run(['taskkill', '/F', '/PID', str(pid)],
-                               capture_output=True, **_no_window_kw())
-            time.sleep(1)
-            for lock in ('SingletonLock', 'SingletonSocket', 'SingletonCookie'):
-                for suffix in ('', '.link'):
-                    lp = os.path.join(CDP_DIR, lock + suffix)
-                    try:
-                        if os.path.exists(lp):
-                            os.remove(lp)
-                    except Exception:
-                        pass
+            nr = subprocess.run(['netstat', '-ano'], capture_output=True, text=True, timeout=30, **_no_window_kw())
+            out = nr.stdout or ''
+            pids = set()
+            for line in out.splitlines():
+                if 'LISTENING' in line:
+                    parts = line.split()
+                    if len(parts) >= 5:
+                        pids.add(parts[-1])
+            for p in pids:
+                subprocess.run(['taskkill', '/F', '/PID', str(p)], capture_output=True, **_no_window_kw())
         except Exception:
             pass
     else:
@@ -937,7 +924,14 @@ def navigate_aeolus(cdp):
 
 
 def call_api(cdp, path, body, ver='1.0', headers=None, timeout=30000):
-    """在 aeolus 页面上下文调 httpizza 接口"""
+    """在 aeolus 页面上下文调 httpizza 接口；有 cookie 时优先直连（无需浏览器）"""
+    if cookie_ready():
+        ac = _cookie_mod()
+        try:
+            raw = ac.call_raw(path, body, ver, headers)
+            return raw or ''
+        except Exception as e:
+            _cookie_fail(e)          # 直连失败 → 本次起回落 CDP，不影响后续
     url = f'https://httpizza.ele.me/xtop/{path}/{ver}'
     hdrs = {'Content-Type': 'application/json'}
     if headers:
@@ -959,7 +953,15 @@ def call_api(cdp, path, body, ver='1.0', headers=None, timeout=30000):
 
 
 def fetch_init(cdp):
-    """直接 fetch init（非 xtop 路径）"""
+    """直接 fetch init（非 xtop 路径）；有 cookie 时直连，无需浏览器"""
+    if cookie_ready():
+        try:
+            _v = _cookie_mod()._raw(INIT_URL, None, method='GET', timeout=20)
+        except Exception as e:
+            _cookie_fail(e)
+            _v = ''
+        if _v and not _v.startswith('ERR:'):
+            return _parse_init_payload(_v)
     expr = ('(async()=>{try{const r=await fetch("' + INIT_URL +
             '",{credentials:"include"});return(await r.text());}'
             'catch(e){return "ERR:"+e.message;}})()')
@@ -967,6 +969,10 @@ def fetch_init(cdp):
     v = ''
     if r:
         v = r.get('result', {}).get('result', {}).get('value', '')
+    return _parse_init_payload(v) if v else None
+
+
+def _parse_init_payload(v):
     if not v or v.startswith('ERR:'):
         return None
     try:

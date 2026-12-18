@@ -43,6 +43,8 @@ async function transform(html, name) {
   // 抽出 script / style 块（先占位，处理完再回填，避免正则互相干扰）
   let out = html.replace(/(<script\b[^>]*>)([\s\S]*?)(<\/script>)/gi, (m, a, body, c) => {
     if (/\bsrc\s*=/.test(a)) return m;
+    // 非 JS 的数据块（如 type="application/json" 的提醒上线名单）原样保留：既不能混淆，也不能当 JS 执行
+    if (/\btype\s*=\s*["'](?!text\/javascript|module)/i.test(a)) return m;
     if (!body.trim()) return m;
     const i = scripts.length; scripts.push(body);
     return `\u0000S${i}\u0000`;
