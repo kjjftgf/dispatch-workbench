@@ -253,44 +253,65 @@ function fillCtx(){
 function applyView(){
   renderSub();   /* iframe 内容载入后才知道是不是尖峰天，子菜单要再筛一次 */
   if(VIEW==='board') splitBoard(SUBKEY.board);
-  darken(); unify(); fillCtx(); if(VIEW==='board') syncSite();
+  darken(); unify(); fillCtx(); if(VIEW==='board'){ syncBoard(); bindBoardSite(); }
 }
 
 
-/* ── 站点切换（外壳顶栏，2026-12-18）：今日（值班屏）/ 实时看板 跟着走 ── */
-var WB_TID='';
+/* ── 站点切换（外壳顶栏，2026-12-18）：顶栏 ↔ 实时看板 双向联动；今日 / 安全台账跟着走 ── */
+var WB_TID='', WB_SYNCING=false;
 try{ WB_TID=localStorage.getItem('wb_site')||''; }catch(e){}
 function _esc(s){ return String(s==null?'':s).replace(/[&<>"]/g,function(c){return({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'})[c];}); }
 function loadSites(){
   fetch('/api/c2_state?t='+Date.now(),{cache:'no-store'}).then(function(r){return r.json();}).then(function(d){
     if(!d||!d.ok||!d.site_list||!d.site_list.length) return;
     var sel=document.getElementById('siteSel'); if(!sel) return;
-    var opts=d.site_list.map(function(s){ return '<option value="'+_esc(String(s.tid))+'">'+_esc(s.site)+'</option>'; }).join('');
+    var opts='<option value="">全部站点</option>'+d.site_list.map(function(s){ return '<option value="'+_esc(String(s.tid))+'">'+_esc(s.site)+'</option>'; }).join('');
     if(sel.dataset.o!==opts){ sel.innerHTML=opts; sel.dataset.o=opts; }
-    var have=false; for(var i=0;i<d.site_list.length;i++){ if(String(d.site_list[i].tid)===String(WB_TID)){ have=true; break; } }
-    if(!have){ WB_TID=String(d.site_list[0].tid||''); try{ localStorage.setItem('wb_site',WB_TID); }catch(e){} }
+    var have=(WB_TID==='');
+    for(var i=0;i<d.site_list.length;i++){ if(String(d.site_list[i].tid)===String(WB_TID)){ have=true; break; } }
+    if(!have){ WB_TID=''; try{ localStorage.setItem('wb_site',''); }catch(e){} }
     if(sel.value!==WB_TID) sel.value=WB_TID;
   }).catch(function(){});
 }
 function onSiteChange(){
   var sel=document.getElementById('siteSel'); if(!sel) return;
-  WB_TID=sel.value||'';
-  try{ localStorage.setItem('wb_site',WB_TID); }catch(e){}
-  syncSite();
+  setSite(sel.value||'', false);
 }
-function syncSite(){
-  /* 今日（值班屏）：调它的 load() 重拉（dash-c2 读 localStorage wb_site） */
+function setSite(tid, fromBoard){
+  WB_TID=tid||'';
+  try{ localStorage.setItem('wb_site', WB_TID); }catch(e){}
+  var sel=document.getElementById('siteSel'); if(sel && sel.value!==WB_TID) sel.value=WB_TID;
+  /* 今日（值班屏）重拉（dash-c2 读 localStorage wb_site） */
   try{ if(frame.contentWindow && frame.contentWindow.__wbLoad) frame.contentWindow.__wbLoad(); }catch(e){}
-  /* 实时看板：把它的「站点」下拉设到对应站点块（-1=全部） */
+  if(!fromBoard) syncBoard();
+  /* 安全台账页：按选中站点重载（无具体站点=默认页） */
+}
+function syncBoard(){
+  /* 顶栏 → 实时看板：把它的「站点」下拉设到对应站点块（-1=全部） */
   try{
     var doc=d(); if(!doc) return;
-    var s=doc.getElementById('site-select');
-    if(!s) return;
+    var s=doc.getElementById('site-select'); if(!s) return;
     var blks=doc.querySelectorAll('.site-block'), want=-1;
     for(var i=0;i<blks.length;i++){ if(String(blks[i].dataset.tid)===String(WB_TID)){ want=i; break; } }
-    if(want<0) return;
+    WB_SYNCING=true;
     s.value=String(want);
     s.dispatchEvent(new Event('change',{bubbles:true}));
+    WB_SYNCING=false;
+  }catch(e){ WB_SYNCING=false; }
+}
+function bindBoardSite(){
+  /* 实时看板 → 顶栏：看板里的「站点」下拉被用户改了 → 回写顶栏 + 今日 */
+  try{
+    var doc=d(); if(!doc) return;
+    var s=doc.getElementById('site-select'); if(!s || s.dataset.wb) return;
+    s.dataset.wb='1';
+    s.addEventListener('change', function(){
+      if(WB_SYNCING) return;
+      var v=parseInt(s.value,10);
+      var blks=doc.querySelectorAll('.site-block');
+      var tid=(v>=0 && blks[v])?(blks[v].dataset.tid||''):'';
+      setSite(tid, true);
+    });
   }catch(e){}
 }
 loadSites();
