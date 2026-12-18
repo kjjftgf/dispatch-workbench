@@ -121,7 +121,7 @@ BASE_HOURS, BASE_ORDERS = 6, 18  # 全天达成基准（标1）
 # 看板每轮刷新登记到此，查询时按 team_id 取；取不到填 None = 不做站点过滤（单站点导出的等价行为）
 _SITE_NAMES = {}
 
-APP_VERSION = 'oss-1.1.7'  # 开源源码版自己的版本号（与 Gitee 安装包的 vX 序列不是一套）
+APP_VERSION = 'oss-1.1.8'  # 开源源码版自己的版本号（与 Gitee 安装包的 vX 序列不是一套）
 # ⚠️ 页面 CSS/JS 版本戳：改了页面 JS/CSS 必须递增 jsN —— fetchLatest 发现服务端版本与页面版本不一致
 #    就自动整页刷新，用户不再需要手动强制刷新（局部刷新只换 body，<script> 里的旧 JS 不会更新）
 BOARD_VER = APP_VERSION + '-js19'   # 2026-12-08 非尖峰天不渲染尖峰天贡献页；改动 CSS/JS 必 +1 让已开页面整页重载
@@ -4618,7 +4618,7 @@ window.addEventListener('resize', function() {
   .rbtn {{ background:rgba(255,255,255,.18); color:var(--on-accent); border:1px solid rgba(255,255,255,.4); border-radius:8px;
       padding:4px 12px; font-size:12px; cursor:pointer; margin-left:8px; }}
   .rbtn:hover {{ background:rgba(255,255,255,.32); }}
-  .sitebar {{ display:flex; gap:8px; flex-wrap:wrap; align-items:center; }}
+  .sitebar {{ display:none !important; }}  /* 2026-12-18：看板内站点下拉隐藏，统一用工作台顶栏那个（DOM 保留，点击顶栏同步靠它过滤）*/
   .slabel {{ font-size:12px; color:var(--ink-3); font-weight:700; }}
   .site-btn {{ border:1px solid var(--line-2); background:var(--surface); color:var(--ink-2); border-radius:10px; padding:7px 16px;
       font-size:13px; font-weight:700; cursor:pointer; }}

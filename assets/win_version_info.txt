@@ -1,8 +1,8 @@
 # PyInstaller --version-file：给 exe 写入版本资源，避免"无厂商无版本"被 Defender 误报
 VSVersionInfo(
   ffi=FixedFileInfo(
-    filevers=(1, 1, 7, 0),
-    prodvers=(1, 1, 7, 0),
+    filevers=(1, 1, 8, 0),
+    prodvers=(1, 1, 8, 0),
     mask=0x3f,
     flags=0x0,
     OS=0x40004,
@@ -15,12 +15,12 @@ VSVersionInfo(
       StringTable('080404b0', [
         StringStruct('CompanyName', 'Dispatch Workbench OSS'),
         StringStruct('FileDescription', '配送运营助手 - 站点配送数据看板'),
-        StringStruct('FileVersion', '1.1.7.0'),
+        StringStruct('FileVersion', '1.1.8.0'),
         StringStruct('InternalName', 'DispatchWorkbench'),
         StringStruct('LegalCopyright', 'MIT License (open source)'),
         StringStruct('OriginalFilename', 'DispatchWorkbench.exe'),
         StringStruct('ProductName', '配送运营助手 (Dispatch Workbench)'),
-        StringStruct('ProductVersion', 'oss-1.1.7')
+        StringStruct('ProductVersion', 'oss-1.1.8')
       ])
     ]),
     VarFileInfo([VarStruct('Translation', [2052, 1200])])
