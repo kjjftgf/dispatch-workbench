@@ -121,7 +121,7 @@ BASE_HOURS, BASE_ORDERS = 6, 18  # 全天达成基准（标1）
 # 看板每轮刷新登记到此，查询时按 team_id 取；取不到填 None = 不做站点过滤（单站点导出的等价行为）
 _SITE_NAMES = {}
 
-APP_VERSION = 'oss-1.1.5'  # 开源源码版自己的版本号（与 Gitee 安装包的 vX 序列不是一套）
+APP_VERSION = 'oss-1.1.6'  # 开源源码版自己的版本号（与 Gitee 安装包的 vX 序列不是一套）
 # ⚠️ 页面 CSS/JS 版本戳：改了页面 JS/CSS 必须递增 jsN —— fetchLatest 发现服务端版本与页面版本不一致
 #    就自动整页刷新，用户不再需要手动强制刷新（局部刷新只换 body，<script> 里的旧 JS 不会更新）
 BOARD_VER = APP_VERSION + '-js19'   # 2026-12-08 非尖峰天不渲染尖峰天贡献页；改动 CSS/JS 必 +1 让已开页面整页重载
@@ -5419,6 +5419,66 @@ def sleep_until_quiet_end(stop_event=None, step=60):
     return True
 
 
+
+# ── 安全台账自动生成（2026-12-18）：按站点各自出数 → data/safety-<tid>.html ──
+def _gen_safety_pages(teams, out_dir):
+    """对每个站点跑一遍安全台账（消毒 / 测压 / 三级教育卡）生成页面。
+    首站另写一份 data/safety.html（兼容老的单站页面路径）。异常只打印不抛。"""
+    from . import safety_board as sb
+    from . import safety_loc as sl
+    from . import safety_pop as sp
+    out_dir = Path(out_dir)
+    cache_dir = out_dir / '.safcache'
+    try:
+        cache_dir.mkdir(parents=True, exist_ok=True)
+    except Exception:
+        pass
+    cdp_url = getattr(cdp_core, 'CDP_URL', 'http://127.0.0.1:9223')
+    for i, (tid, tname) in enumerate(teams):
+        try:
+            short = _short_site_name(tname) or str(tid)
+            out = out_dir / f'safety-{tid}.html'
+            sb.TEAM_ID = int(tid)
+            sb.SITE_NAME = short
+            sb.OUT_HTML = str(out)
+            sb.WB_HTML = str(out)
+            sb.EQUIP_JSON = str(cache_dir / 'equip_light.json')
+            sb.NEWBIE_JSON = str(cache_dir / 'station_newbie_window.json')
+            sb.ORDERS_CACHE = str(cache_dir / 'orders30d.json')
+            try:
+                sb.Api.CDP = cdp_url
+            except Exception:
+                pass
+            sl.TEAM = int(tid)
+            sl.CACHE = str(cache_dir / 'regeo.json')
+            sp.STORE = str(cache_dir / 'binding_first.json')
+            sb.main()
+            if i == 0:
+                try:
+                    shutil.copyfile(out, out_dir / 'safety.html')
+                except Exception:
+                    pass
+            print(f'✅ 安全台账已更新：{short} ({tid})')
+        except SystemExit as e:
+            print(f'⚠️ 安全台账生成跳过（{tname}）: {e}')
+        except Exception as e:
+            print(f'⚠️ 安全台账生成失败（{tname}）: {type(e).__name__}: {e}')
+
+
+def _safety_loop(teams, out_dir, stop_event=None, every=600):
+    """后台线程：每 every 秒按站点重算安全台账（夜间静默期跳过）。"""
+    while True:
+        try:
+            if not in_quiet_window():
+                _gen_safety_pages(teams, out_dir)
+        except Exception as e:
+            print(f'⚠️ 安全台账循环异常: {type(e).__name__}: {e}')
+        for _ in range(max(1, every // 5)):
+            if stop_event is not None and stop_event.is_set():
+                return
+            time.sleep(5)
+
+
 def run(teams, interval=60, out_dir=None, status_cb=None, stop_event=None):
     """持续刷新循环（本地服务动态刷新）。teams=[(team_id, team_name), ...]
     status_cb：每轮刷新后回调状态 dict（控制台窗口显示用，可 None）
@@ -5457,6 +5517,18 @@ def run(teams, interval=60, out_dir=None, status_cb=None, stop_event=None):
     else:
         print('🪟 已打开 Aeolus 窗口（可最小化）——这个窗口就是你的风神后台，')
         print('   请在里面正常操作；不要再用主浏览器登录同一账号（会互相顶号）')
+    # 安全台账自动生成线程（按站点，启动即算一次，之后每 10 分钟）
+    # 只在工作台带「安全台账」页时跑（含台账版 workbench）；无台账的分发版不白耗接口
+    try:
+        _wb_txt = (Path(out_dir) / 'workbench.html').read_text(encoding='utf-8')
+        _has_safety = '安全台账' in _wb_txt
+    except Exception:
+        _has_safety = True
+    if _has_safety:
+        try:
+            threading.Thread(target=_safety_loop, args=(teams, out_dir, stop_event), daemon=True).start()
+        except Exception as _e:
+            print(f'⚠️ 安全台账线程启动失败: {_e}')
     # 本地服务：页面动态刷新（不整页重载，保留筛选状态）
     server, port = start_http_server(out_dir)
     if server:
