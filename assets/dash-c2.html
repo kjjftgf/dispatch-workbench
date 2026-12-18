@@ -577,7 +577,8 @@ function applyState(d){
 }
 function paintAll(){ renderTop(); renderKpi(); renderSegs(); renderRank(); renderRemind(); }
 function load(){
-  fetch('api/c2_state?t='+Date.now(),{cache:'no-store'})
+  var _tid=''; try{ _tid=localStorage.getItem('wb_site')||''; }catch(e){}
+  fetch('api/c2_state?t='+Date.now()+(_tid?'&tid='+encodeURIComponent(_tid):''),{cache:'no-store'})
     .then(function(r){ if(!r.ok) throw new Error('HTTP '+r.status); return r.json(); })
     .then(function(d){
       if(!d||d.ok===false) throw new Error('bad state');
@@ -610,6 +611,7 @@ function refreshNow(){
     .catch(function(){ b.dataset.busy=''; b.textContent='⟳ 刷新失败'; setTimeout(function(){ b.textContent=old; }, 3500); });
 }
 document.getElementById('refreshNow').addEventListener('click', refreshNow);
+window.__wbLoad=load;
 load();
 setInterval(load, 60000);
 /* 数据时效每 15 秒检查一次（停更变黄角标） */

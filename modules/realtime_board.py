@@ -121,7 +121,7 @@ BASE_HOURS, BASE_ORDERS = 6, 18  # 全天达成基准（标1）
 # 看板每轮刷新登记到此，查询时按 team_id 取；取不到填 None = 不做站点过滤（单站点导出的等价行为）
 _SITE_NAMES = {}
 
-APP_VERSION = 'oss-1.1.3'  # 开源源码版自己的版本号（与 Gitee 安装包的 vX 序列不是一套）
+APP_VERSION = 'oss-1.1.4'  # 开源源码版自己的版本号（与 Gitee 安装包的 vX 序列不是一套）
 # ⚠️ 页面 CSS/JS 版本戳：改了页面 JS/CSS 必须递增 jsN —— fetchLatest 发现服务端版本与页面版本不一致
 #    就自动整页刷新，用户不再需要手动强制刷新（局部刷新只换 body，<script> 里的旧 JS 不会更新）
 BOARD_VER = APP_VERSION + '-js19'   # 2026-12-08 非尖峰天不渲染尖峰天贡献页；改动 CSS/JS 必 +1 让已开页面整页重载
@@ -3436,9 +3436,15 @@ button:active{{background:#1d4ed8}}
                 sites = d.get('sites') or {}
                 if not sites:
                     return self._send_json({'ok': False, 'err': '还没有看板数据'}, 503)
+                from urllib.parse import parse_qs, urlparse
+                want = (parse_qs(urlparse(self.path).query).get('tid') or [''])[0].strip()
+                pick = sites.get(want) if want else None
+                if pick is None:
+                    pick = next(iter(sites.values()))
                 out = {'ok': True}
-                out.update(next(iter(sites.values())))
+                out.update(pick)
                 out['sites'] = len(sites)
+                out['site_list'] = [{'tid': k, 'site': (v.get('site') or k)} for k, v in sites.items()]
                 return self._send_json(out)
             except Exception as e:
                 return self._send_json({'ok': False, 'err': '读取状态失败: ' + str(e)[:120]}, 500)

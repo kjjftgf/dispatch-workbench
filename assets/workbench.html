@@ -44,6 +44,9 @@ nav button[disabled]{opacity:.4;cursor:not-allowed}
 .ctx{display:flex;align-items:center;gap:7px;font-size:12.5px;color:var(--ink3);white-space:nowrap}
 .ctx span{color:var(--ink2)}
 .ctx i{font-style:normal;opacity:.5}
+.ctx select.site-sel{appearance:none;background:rgba(255,255,255,.05);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:3px 8px;font:inherit;font-size:12.5px;cursor:pointer;outline:none}
+.ctx select.site-sel:hover{border-color:rgba(255,255,255,.22)}
+.ctx select.site-sel:focus{border-color:rgba(61,220,255,.55)}
 .shift-chip{font-size:12.5px;font-weight:700;color:var(--cyan);border:1px solid rgba(61,220,255,.38);
   background:rgba(61,220,255,.10);border-radius:8px;padding:4px 10px;white-space:nowrap}
 .live{display:inline-flex;align-items:center;gap:7px;border:1px solid var(--line);border-radius:999px;
@@ -121,7 +124,7 @@ iframe{flex:1;width:100%;border:0;background:transparent;display:block}
   </nav>
   <div class="spacer"></div>
   <div class="ctx" id="ctx">
-    <span id="ctxSite">—</span><i>·</i><span id="ctxDate">—</span>
+    <select id="siteSel" class="site-sel" onchange="onSiteChange()" title="切换站点（今日 / 实时看板跟着走）"></select><i>·</i><span id="ctxDate">—</span>
     <i>·</i><span id="ctxTid">—</span>
   </div>
   <div class="shift-chip" id="ctxShift">—</div>
@@ -234,7 +237,7 @@ function fillCtx(){
   var date=(meta.match(/(\d{4}-\d{2}-\d{2})/)||[])[1]||(t('.dt-badge').match(/(\d{4}-\d{2}-\d{2})/)||[])[1]||'';
   var tid=(meta.match(/TID\s*(\d+)/)||[])[1]||'';
   var live=t('#liveTxt')||t('.dt-badge');
-  document.getElementById('ctxSite').textContent=site||'—';
+  var _cs=document.getElementById('ctxSite'); if(_cs) _cs.textContent=site||'—';
   document.getElementById('ctxDate').textContent=date||'—';
   document.getElementById('ctxTid').textContent=tid?('TID '+tid):'—';
   document.getElementById('ctxShift').textContent=t('#curShift')||t('.site-hd .meta2')||'—';
@@ -250,8 +253,48 @@ function fillCtx(){
 function applyView(){
   renderSub();   /* iframe 内容载入后才知道是不是尖峰天，子菜单要再筛一次 */
   if(VIEW==='board') splitBoard(SUBKEY.board);
-  darken(); unify(); fillCtx();
+  darken(); unify(); fillCtx(); if(VIEW==='board') syncSite();
 }
+
+
+/* ── 站点切换（外壳顶栏，2026-12-18）：今日（值班屏）/ 实时看板 跟着走 ── */
+var WB_TID='';
+try{ WB_TID=localStorage.getItem('wb_site')||''; }catch(e){}
+function _esc(s){ return String(s==null?'':s).replace(/[&<>"]/g,function(c){return({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'})[c];}); }
+function loadSites(){
+  fetch('/api/c2_state?t='+Date.now(),{cache:'no-store'}).then(function(r){return r.json();}).then(function(d){
+    if(!d||!d.ok||!d.site_list||!d.site_list.length) return;
+    var sel=document.getElementById('siteSel'); if(!sel) return;
+    var opts=d.site_list.map(function(s){ return '<option value="'+_esc(String(s.tid))+'">'+_esc(s.site)+'</option>'; }).join('');
+    if(sel.dataset.o!==opts){ sel.innerHTML=opts; sel.dataset.o=opts; }
+    var have=false; for(var i=0;i<d.site_list.length;i++){ if(String(d.site_list[i].tid)===String(WB_TID)){ have=true; break; } }
+    if(!have){ WB_TID=String(d.site_list[0].tid||''); try{ localStorage.setItem('wb_site',WB_TID); }catch(e){} }
+    if(sel.value!==WB_TID) sel.value=WB_TID;
+  }).catch(function(){});
+}
+function onSiteChange(){
+  var sel=document.getElementById('siteSel'); if(!sel) return;
+  WB_TID=sel.value||'';
+  try{ localStorage.setItem('wb_site',WB_TID); }catch(e){}
+  syncSite();
+}
+function syncSite(){
+  /* 今日（值班屏）：调它的 load() 重拉（dash-c2 读 localStorage wb_site） */
+  try{ if(frame.contentWindow && frame.contentWindow.__wbLoad) frame.contentWindow.__wbLoad(); }catch(e){}
+  /* 实时看板：把它的「站点」下拉设到对应站点块（-1=全部） */
+  try{
+    var doc=d(); if(!doc) return;
+    var s=doc.getElementById('site-select');
+    if(!s) return;
+    var blks=doc.querySelectorAll('.site-block'), want=-1;
+    for(var i=0;i<blks.length;i++){ if(String(blks[i].dataset.tid)===String(WB_TID)){ want=i; break; } }
+    if(want<0) return;
+    s.value=String(want);
+    s.dispatchEvent(new Event('change',{bubbles:true}));
+  }catch(e){}
+}
+loadSites();
+setInterval(loadSites, 60000);
 
 function go(view){
   VIEW=view;
