@@ -121,7 +121,7 @@ BASE_HOURS, BASE_ORDERS = 6, 18  # 全天达成基准（标1）
 # 看板每轮刷新登记到此，查询时按 team_id 取；取不到填 None = 不做站点过滤（单站点导出的等价行为）
 _SITE_NAMES = {}
 
-APP_VERSION = 'oss-1.1.2'  # 开源源码版自己的版本号（与 Gitee 安装包的 vX 序列不是一套）
+APP_VERSION = 'oss-1.1.3'  # 开源源码版自己的版本号（与 Gitee 安装包的 vX 序列不是一套）
 # ⚠️ 页面 CSS/JS 版本戳：改了页面 JS/CSS 必须递增 jsN —— fetchLatest 发现服务端版本与页面版本不一致
 #    就自动整页刷新，用户不再需要手动强制刷新（局部刷新只换 body，<script> 里的旧 JS 不会更新）
 BOARD_VER = APP_VERSION + '-js19'   # 2026-12-08 非尖峰天不渲染尖峰天贡献页；改动 CSS/JS 必 +1 让已开页面整页重载
@@ -5321,13 +5321,26 @@ def _publish_atomic(src, dest):
 
 
 def _bootstrap_workbench(out_dir):
-    """首次运行：把内置页面（assets/*.html）释放到 data/，缺失才写、绝不覆盖用户改过的版本。"""
+    """把内置页面（assets/*.html）释放到 data/。
+
+    版本戳 data/.assets_ver = APP_VERSION：
+    - 缺失（老版本装的，或首次运行）或 != 当前版本 → 用新内置页覆盖 workbench/dash-c2/kpi-c2
+      （修 2026-12-18 反馈：旧版 data 残留时新版只「缺才补」→ 打开还是老样式工作台）；
+    - 同版本 → 不覆盖（保留用户手改过的版本）。
+    """
     dst_dir = Path(out_dir)
     base = Path(getattr(sys, '_MEIPASS', Path(__file__).resolve().parent.parent))
     src_dir = base / 'assets'
+    ver_file = dst_dir / '.assets_ver'
+    cur = ''
+    try:
+        cur = ver_file.read_text(encoding='utf-8').strip()
+    except Exception:
+        pass
+    upgrade = cur != APP_VERSION
     for name in ('workbench.html', 'dash-c2.html', 'kpi-c2.html'):
         dst = dst_dir / name
-        if dst.exists():
+        if dst.exists() and not upgrade:
             continue
         try:
             src = src_dir / name
@@ -5336,6 +5349,10 @@ def _bootstrap_workbench(out_dir):
                 print(f'✅ 已释放内置页面：{name}')
         except Exception as e:
             print(f'⚠️ 释放 {name} 失败: {e}')
+    try:
+        ver_file.write_text(APP_VERSION, encoding='utf-8')
+    except Exception:
+        pass
     # KPI 目标值：只在「这台机器第一次跑」时用示例值起一份（必须按本月考核方案核对后再用）
     # .bootstrapped 标记保证「恢复默认」（会删 kpi_targets.json）重启后不会被示例值盖回来
     kt = dst_dir / 'kpi_targets.json'
