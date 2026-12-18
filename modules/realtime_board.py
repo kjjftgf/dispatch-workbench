@@ -121,7 +121,7 @@ BASE_HOURS, BASE_ORDERS = 6, 18  # 全天达成基准（标1）
 # 看板每轮刷新登记到此，查询时按 team_id 取；取不到填 None = 不做站点过滤（单站点导出的等价行为）
 _SITE_NAMES = {}
 
-APP_VERSION = 'oss-1.1.0'  # 开源源码版自己的版本号（与 Gitee 安装包的 vX 序列不是一套）
+APP_VERSION = 'oss-1.1.1'  # 开源源码版自己的版本号（与 Gitee 安装包的 vX 序列不是一套）
 # ⚠️ 页面 CSS/JS 版本戳：改了页面 JS/CSS 必须递增 jsN —— fetchLatest 发现服务端版本与页面版本不一致
 #    就自动整页刷新，用户不再需要手动强制刷新（局部刷新只换 body，<script> 里的旧 JS 不会更新）
 BOARD_VER = APP_VERSION + '-js19'   # 2026-12-08 非尖峰天不渲染尖峰天贡献页；改动 CSS/JS 必 +1 让已开页面整页重载
@@ -3197,10 +3197,14 @@ button:active{{background:#1d4ed8}}
             return self._send_login(401, '密码不对，再试一次')
 
         def _authed(self):
-            """一律要求密码（cookie / Basic）。不再按 Host 头放行本机。
-            原因（2026-12-14 修）：frp 把公网连接转成 127.0.0.1 来源，而 Host 头
-            任何客户端都能伪造，只要带 `Host: 127.0.0.1` 就能绕过登录拿到全部数据。
-            密码实时读文件；本机首次打开输一次密码，cookie 30 天有效。"""
+            """本机免密；非本机可用 cookie（/login 输入密码）或旧 Basic（board:密码）。
+            密码实时读文件，页面改密码后立即生效（2026-08-29）。
+            ⚠️ 开源版故意按 Host 放行本机（README 口径：本机 127.0.0.1 免密）——
+            如果自己用 frp/内网穿透把 8765 暴露到公网，远程请求的 Host 可被伪造成
+            127.0.0.1 绕过登录，请务必自己加前置鉴权或改掉这条判断。"""
+            host = self.headers.get('Host', '')
+            if host.startswith('127.0.0.1') or host.startswith('localhost'):
+                return True
             import re
             m = re.search(r'board_pw=([^;]+)', self.headers.get('Cookie', '') or '')
             if m and m.group(1) == self._pw_token():
