@@ -121,10 +121,10 @@ BASE_HOURS, BASE_ORDERS = 6, 18  # 全天达成基准（标1）
 # 看板每轮刷新登记到此，查询时按 team_id 取；取不到填 None = 不做站点过滤（单站点导出的等价行为）
 _SITE_NAMES = {}
 
-APP_VERSION = 'oss-1.2.0'  # 与 main.py VERSION 同步（检测更新用）
+APP_VERSION = 'oss-1.2.1'  # 与 main.py VERSION 同步（检测更新用）
 # ⚠️ 页面 CSS/JS 版本戳：改了页面 JS/CSS 必须递增 jsN —— fetchLatest 发现服务端版本与页面版本不一致
 #    就自动整页刷新，用户不再需要手动强制刷新（局部刷新只换 body，<script> 里的旧 JS 不会更新）
-BOARD_VER = APP_VERSION + '-js31'   # 2026-12-24 新增「📞 电联率」页签（T-1 大网运单明细）；改动 CSS/JS 必 +1 让已开页面整页重载
+BOARD_VER = APP_VERSION + '-js34'   # 2026-12-24 新增「📞 电联率」页签（T-1 大网运单明细）；改动 CSS/JS 必 +1 让已开页面整页重载
 
 # ── 晋升档位（档位达成表「晋升档位」列：标1-标5 逐档分色，CSS 类驱动以适配亮/暗双主题，2026-08-29）──
 _LV_NEXT_CLS = {'标1': 'lvn-1', '标2': 'lvn-2', '标3': 'lvn-3',
@@ -487,7 +487,21 @@ def parse_punctual(xlsx_path, site_name=None):
                if (s.cell(1, 1).value or '') != '' and str(s.cell(1, 1).value).strip() == '商id'),
               wb.worksheets[0])
     all_rows = [r for r in ws.iter_rows(min_row=2, values_only=True) if r and r[COL['rid'] - 1]]
+    # 表头名→列号：是否发生转单（73 列标准位置=47）、商家/出餐字段（2026-12-25 加）
+    C_TRANSFER = 47
+    _hidx = {}
+    try:
+        _hdr = [str(x or '').strip() for x in next(ws.iter_rows(min_row=1, max_row=1, values_only=True))]
+        _hidx = {h: i + 1 for i, h in enumerate(_hdr) if h}
+        if '是否发生转单' in _hidx:
+            C_TRANSFER = _hidx['是否发生转单']
+    except Exception:
+        pass
+    C_MERCH = _hidx.get('平台商家名称', 12)
+    C_PAYT = _hidx.get('用户支付时间', 22)
+    C_COOKT = _hidx.get('实际出餐时间', 27)
     wb.close()
+    _mstat = {}   # 商家维度（有效单）：n/over/cook_s/cook_n/slow15
     # 站点过滤（导出通常单站点；名称不一致时不过滤，保持历史行为）
     rows = all_rows
     if site_name:
@@ -512,11 +526,36 @@ def parse_punctual(xlsx_path, site_name=None):
         comp = t1.comp_overtime_sec(x) if x > 0 else 0
         # ── 每骑手准时率（页面「准时率」页，口径不变：剔兜底/二呼） ──
         if status == '配送成功' and '兜底' not in biaopin and erhu != '是':
-            d = rider.setdefault(str(rid), {'name': name, 'valid': 0, 'over': 0, 'ot': 0})
+            d = rider.setdefault(str(rid), {'name': name, 'valid': 0, 'over': 0, 'ot': 0, 'grab': 0})
             d['valid'] += 1
             if comp > 0:
                 d['over'] += 1
             d['ot'] += comp
+            if len(row) >= C_TRANSFER and str(row[C_TRANSFER - 1] or '').strip() == '是':
+                d['grab'] += 1
+                if comp > 0:
+                    d.setdefault('grab_over', 0)
+                    d['grab_over'] += 1
+            # 商家维度（同一批有效单）：均出餐 = 实际出餐 − 用户支付（分钟）
+            _mn = str(row[C_MERCH - 1] or '').strip() if len(row) >= C_MERCH else ''
+            if _mn:
+                _ms = _mstat.get(_mn)
+                if _ms is None:
+                    _ms = _mstat[_mn] = {'name': _mn, 'n': 0, 'over': 0, 'cook_s': 0.0, 'cook_n': 0, 'slow15': 0}
+                _ms['n'] += 1
+                if comp > 0:
+                    _ms['over'] += 1
+                _ct = t1.parse_ts(row[C_COOKT - 1]) if len(row) >= C_COOKT else None
+                _pt = t1.parse_ts(row[C_PAYT - 1]) if len(row) >= C_PAYT else None
+                _wt = str(row[C_TYPE - 1] or '') if len(row) >= C_TYPE else ''
+                # 预订单用户支付时间早几小时，出餐时长会飙到几百分 → 均出餐只算即时单
+                if _ct and _pt and _wt != '预订单':
+                    _mins = (_ct - _pt).total_seconds() / 60.0
+                    if _mins > 0:
+                        _ms['cook_s'] += _mins
+                        _ms['cook_n'] += 1
+                        if _mins > 15:
+                            _ms['slow15'] += 1
         # ── 站点级 KPI 计数（严格照 10月晚复盘 运单明细 A~L 派生列公式） ──
         fraud = str(row[C_FRAUD - 1] or '') if len(row) >= C_FRAUD else ''
         reverse = str(row[C_REVERSE - 1] or '') if len(row) >= C_REVERSE else ''
@@ -555,6 +594,13 @@ def parse_punctual(xlsx_path, site_name=None):
             # 高笔单非准时（表 D14 = (I=0 或 J=0) & 高笔单 & 配送成功）
             if ontime == 0 and str(row[C_HIGH - 1] or '') == '是':
                 site_kpi['highlate'] += 1
+    # 商家维度落盘（只留单量≥5 的，页面再按≥10 展示；控缓存体积）
+    site_kpi['merchants'] = [
+        {'name': m['name'], 'n': m['n'], 'over': m['over'],
+         'cook': round(m['cook_s'] / m['cook_n'], 1) if m['cook_n'] else 0.0,
+         'slow15': m['slow15']}
+        for m in _mstat.values() if m['n'] >= 5
+    ]
     return rider, site_kpi
 
 def submit_today_export(cdp, team_id, today):
@@ -2348,9 +2394,13 @@ def build_board(riders, periods, sched_stats, now, order_stats=None, std=None, a
     pt_rows = []
     for rid, d in punctual.items():
         rate = (d['valid'] - d['over']) / d['valid'] * 100 if d['valid'] else 0
+        _grab = int(d.get('grab', 0) or 0)
+        _grab_over = int(d.get('grab_over', 0) or 0)
         pt_rows.append({
             'name': d['name'] or rid, 'valid': d['valid'], 'over': d['over'],
             'ontime': d['valid'] - d['over'], 'rate': rate,
+            'grab': _grab, 'take': max(0, d['valid'] - _grab),
+            'grab_over': _grab_over, 'take_over': max(0, d['over'] - _grab_over),
         })
     pt_rows.sort(key=lambda x: (-x['rate'], -x['valid']))
     pt_summary = {
@@ -2517,7 +2567,8 @@ def build_board(riders, periods, sched_stats, now, order_stats=None, std=None, a
         'spike': spike,
         'shift': {'summary': shift_summary, 'details': shift_details, 'current': board_shift},
         'level': {'rows': sorted(lv_rows, key=lambda x: (x['level'], x['name'])), 'counts': lv_counts},
-        'punctual': {'summary': pt_summary, 'rows': pt_rows},
+        'punctual': {'summary': pt_summary, 'rows': pt_rows,
+                     'merchants': (site_kpi or {}).get('merchants') or []},
         'service': svc,
         'qc': qc,
         'appeal_details': (appeal or {}).get('details', []) if appeal else [],
@@ -2982,11 +3033,41 @@ def render_html(data, team_name, interval, pfx='s0', tid=0):
                 + f'<td><b>{i + 1}</b> {medal}</td>'
                 + f'<td>{esc(r["name"])}</td>'
                 + f'<td>{r["valid"]}</td>'
+                + f'<td>{r.get("take", r["valid"])}</td>'
+                + f'<td class="{"down" if r.get("take_over", 0) else ""}">{r.get("take_over", 0)}</td>'
+                + f'<td>{r.get("grab", 0)}</td>'
+                + f'<td class="{"down" if r.get("grab_over", 0) else ""}">{r.get("grab_over", 0)}</td>'
                 + f'<td class="up">{r["ontime"]}</td>'
                 + f'<td class="down">{r["over"]}</td>'
                 + f'<td class="{rate_cls}">{r["rate"]:.1f}%</td>'
                 + '</tr>')
     pt_rows_html = '\n'.join(pt_row_html(i, r) for i, r in enumerate(ptd['rows']))
+
+    # 商家维度（2026-12-25 加）：单量≥10 的商家，按超时单从多到少（同分看准时率低→单量多）
+    def _mrate(m):
+        return ((m.get('n', 0) - m.get('over', 0)) / m['n']) if m.get('n') else 1.0
+    _mrows = [m for m in (ptd.get('merchants') or []) if (m.get('n') or 0) >= 10]
+    _mrows.sort(key=lambda m: (-(m.get('over') or 0), _mrate(m), -(m.get('n') or 0)))
+
+    def mc_row_html(i, m):
+        n = m.get('n') or 0
+        over = m.get('over') or 0
+        rate = (n - over) / n * 100 if n else 0
+        rate_cls = 'up' if rate >= 98 else ('warnc' if rate >= 90 else 'down')
+        cook = float(m.get('cook') or 0)
+        ccls = 'down' if cook >= 16 else ('warnc' if cook >= 12 else '')
+        sl = m.get('slow15') or 0
+        return ('<tr>'
+                + f'<td><b>{i + 1}</b></td>'
+                + f'<td>{esc(m.get("name") or "")}</td>'
+                + f'<td>{n}</td>'
+                + f'<td class="{ccls}">{cook:.1f}分</td>'
+                + f'<td class="{"down" if sl else ""}">{sl}</td>'
+                + f'<td class="{"down" if over else ""}">{over}</td>'
+                + f'<td class="{rate_cls}">{rate:.1f}%</td>'
+                + '</tr>')
+    pt_merch_rows_html = '\n'.join(mc_row_html(i, m) for i, m in enumerate(_mrows))
+    pt_merch_n = len(_mrows)
 
     # ── 📞 送达电联率（2026-12-24 加，放「准时率」前面）：数据源 T-1 大网运单明细 ──
     #    2026-12-24 晚 UI/交互重做（预览版定稿）：hero 子弹图 + 分布柱 + 可点风险卡 + chips 筛选 + 行内电联率条
@@ -3451,20 +3532,32 @@ def render_html(data, team_name, interval, pfx='s0', tid=0):
 
   <div class="tabpane" data-pane="punctual">
   <div class="card">
-    <div class="card-hd"><span>🕐 骑手当天准时率排名</span><span class="sub"><span class="pt-info">每6分钟自动更新 · <span class="pt-cd" data-gen="{ptd.get('gen_at', 0)}">--:--</span></span> · 口径：配送成功剔兜底/二呼 · 送达晚于平台期望8分钟以上算超时</span></div>
+    <div class="card-hd"><span>🕐 准时率</span><span class="pt-seg"><button class="pt-segbtn active" type="button" data-ptdim="rider">骑手</button><button class="pt-segbtn" type="button" data-ptdim="merchant">商家</button></span><span class="sub"><span class="pt-info">每6分钟自动更新 · <span class="pt-cd" data-gen="{ptd.get('gen_at', 0)}">--:--</span></span> · 口径：配送成功剔兜底/二呼 · 送达晚于平台期望8分钟以上算超时</span></div>
     <div class="sumline">
-      <div class="sumitem"><div class="v">{ptd['summary']['riders']}</div><div class="k">上榜骑手</div></div>
+      <div class="sumitem"><div class="v">{ptd['summary']['riders']}</div><div class="k">骑手</div></div>
+      <div class="sumitem"><div class="v">{pt_merch_n}</div><div class="k">商家（≥10单）</div></div>
       <div class="sumitem"><div class="v">{ptd['summary']['total_valid']}</div><div class="k">有效单</div></div>
-      <div class="sumitem"><div class="v" class="down">{ptd['summary']['total_over']}</div><div class="k">超时单</div></div>
-      <div class="sumitem"><div class="v" class="{'up' if ptd['summary']['avg_rate'] >= 90 else 'warnc'}">{ptd['summary']['avg_rate']:.1f}%</div><div class="k">全站准时率</div></div>
+      <div class="sumitem"><div class="v" style="color:var(--bad)">{ptd['summary']['total_over']}</div><div class="k">超时单</div></div>
+      <div class="sumitem"><div class="v" style="color:{'var(--ok)' if ptd['summary']['avg_rate'] >= 90 else 'var(--warn)'}">{ptd['summary']['avg_rate']:.1f}%</div><div class="k">全站准时率</div></div>
     </div>
+    <div class="pt-dim" data-ptdim="rider">
     <table>
-      <thead><tr><th>排名</th><th>骑手</th><th>有效单</th><th>准时单</th><th>超时单</th><th>准时率</th></tr></thead>
+      <thead><tr><th>排名</th><th>骑手</th><th>有效单</th><th title="自己接的单（不含从转单大厅抢的）">接单</th><th title="接单里的超时单（送达晚于平台期望 8 分钟以上）">接单超时</th><th title="转单大厅抢入的单（运单明细 是否发生转单=是）">抢单</th><th title="抢单里的超时单">抢单超时</th><th>准时单</th><th>超时单</th><th>准时率</th></tr></thead>
       <tbody>
 {pt_rows_html}
       </tbody>
     </table>
-    <div style="padding:8px 18px;font-size:12px;color:var(--ink-3)">准时率 <span class="up">绿=≥98%</span> <span class="warnc">黄=90-98%</span> <span class="down">红=&lt;90%</span> · 数据与 T-1 超时分析同口径</div>
+    <div style="padding:8px 18px;font-size:12px;color:var(--ink-3)">准时率 <span class="up">青=≥98%</span> <span class="warnc">琥珀=90-98%</span> <span class="down">粉=&lt;90%</span> · 数据与 T-1 超时分析同口径 · 有效单 = 接单 + 抢单（转单大厅抢入，是否发生转单=是）；超时单 = 接单超时 + 抢单超时</div>
+    </div>
+    <div class="pt-dim" data-ptdim="merchant" style="display:none">
+    <table>
+      <thead><tr><th>排名</th><th>商家</th><th>单量</th><th title="均出餐 = 实际出餐 − 用户支付（分钟）">均出餐</th><th title="出餐超过 15 分钟的单数">出餐&gt;15分</th><th>超时单</th><th>准时率</th></tr></thead>
+      <tbody>
+{pt_merch_rows_html}
+      </tbody>
+    </table>
+    <div style="padding:8px 18px;font-size:12px;color:var(--ink-3)">共 {pt_merch_n} 家（单量 ≥10）· 按超时单从多到少 · 均出餐只算即时单（预订单支付早、不计）· <span class="warnc">琥珀≥12分</span> <span class="down">粉≥16分</span> · 商家超时归因看均出餐 / 出餐&gt;15分，准时率绝对值只看大单量商家</div>
+    </div>
   </div>
   </div>
 
@@ -4322,6 +4415,7 @@ document.querySelectorAll('.site-block').forEach(function(block) {
 });
 paintSites();
 try { crInitAll(); } catch (e) { console.warn('电联率筛选初始化失败：', e); }
+try { ptInitAll(); } catch (e) { console.warn('准时率维度初始化失败：', e); }
 // 时段明细弹窗（点击时段名打开；detail 内容保留在页内作为数据源）
 function openShiftModal(idx, block) {
   var det = block ? block.querySelector('.shift-detail[data-shift="' + idx + '"]') : null;
@@ -4507,6 +4601,7 @@ function restoreUI(st) {
   paintSites();
   try { mobileTables(); } catch (e) { console.warn('手机端卡片化失败：', e); }
   try { crInitAll(); } catch (e) { console.warn('电联率筛选恢复失败：', e); }
+  try { ptInitAll(); } catch (e) { console.warn('准时率维度恢复失败：', e); }
 }
 function fetchLatest(manual) {
   return fetch(location.pathname + '?t=' + Date.now(), {cache: 'no-store', credentials: 'include'})
@@ -4909,6 +5004,23 @@ function crInitAll() {
     crApply(pane);
   });
 }
+/* 准时率页「骑手/商家」切换（2026-12-25）：localStorage 记住；60s 局部刷新后 ptInitAll 恢复 */
+function ptApply(pane) {
+  if (!pane) return;
+  var dim = 'rider';
+  try { dim = localStorage.getItem('pt_dim') || 'rider'; } catch (e) {}
+  pane.querySelectorAll('.pt-segbtn').forEach(function(b) { b.classList.toggle('active', b.dataset.ptdim === dim); });
+  pane.querySelectorAll('.pt-dim').forEach(function(d) { d.style.display = (d.dataset.ptdim === dim) ? '' : 'none'; });
+}
+function ptInitAll() {
+  document.querySelectorAll('.tabpane[data-pane="punctual"]').forEach(function(pane) { ptApply(pane); });
+}
+document.addEventListener('click', function(e) {
+  var b = e.target.closest('.pt-segbtn');
+  if (!b) return;
+  try { localStorage.setItem('pt_dim', b.dataset.ptdim); } catch (e) {}
+  ptApply(b.closest('.tabpane[data-pane="punctual"]'));
+});
 document.addEventListener('keydown', function(e) {
   if (e.key !== '/' || !document.activeElement) return;
   if (document.activeElement.tagName === 'INPUT' || document.activeElement.tagName === 'TEXTAREA') return;
@@ -5627,6 +5739,10 @@ window.addEventListener('resize', function() {
   .rider-link {{ color:var(--brand); font-weight:700; cursor:pointer; text-decoration:underline; }}
   .rider-link.warn {{ color:var(--bad); }}
   .pt-info {{ background:linear-gradient(135deg,#0D9488,#3DDCFF); color:var(--on-accent); font-weight:800; font-size:12px; padding:2px 10px; border-radius:999px; box-shadow:0 1px 3px rgba(13,148,136,.4); }}
+  .pt-seg {{ display:inline-flex; border:1px solid var(--line-2); border-radius:999px; overflow:hidden; margin:0 10px; vertical-align:middle; }}
+  .pt-segbtn {{ border:0; background:transparent; color:var(--ink-3); font:inherit; font-size:12px; font-weight:700; padding:3px 14px; cursor:pointer; }}
+  .pt-segbtn.active {{ background:var(--ok-bg); color:var(--ok); }}
+  .pt-dim {{ display:block; }}
   .scene-line {{ padding:8px 18px 2px; font-size:12px; color:var(--ink-2); }}
   .jf-line {{ padding:2px 18px; font-size:12px; font-weight:600; }}
   .jf-pass {{ color:var(--ok); }}
