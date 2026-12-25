@@ -121,10 +121,10 @@ BASE_HOURS, BASE_ORDERS = 6, 18  # 全天达成基准（标1）
 # 看板每轮刷新登记到此，查询时按 team_id 取；取不到填 None = 不做站点过滤（单站点导出的等价行为）
 _SITE_NAMES = {}
 
-APP_VERSION = 'oss-1.2.1'  # 与 main.py VERSION 同步（检测更新用）
+APP_VERSION = 'oss-1.2.2'  # 与 main.py VERSION 同步（检测更新用）
 # ⚠️ 页面 CSS/JS 版本戳：改了页面 JS/CSS 必须递增 jsN —— fetchLatest 发现服务端版本与页面版本不一致
 #    就自动整页刷新，用户不再需要手动强制刷新（局部刷新只换 body，<script> 里的旧 JS 不会更新）
-BOARD_VER = APP_VERSION + '-js34'   # 2026-12-24 新增「📞 电联率」页签（T-1 大网运单明细）；改动 CSS/JS 必 +1 让已开页面整页重载
+BOARD_VER = APP_VERSION + '-js35'   # 2026-12-25 全天完成单改回后台原始完单量（不扣改派）；改动 CSS/JS 必 +1 让已开页面整页重载
 
 # ── 晋升档位（档位达成表「晋升档位」列：标1-标5 逐档分色，CSS 类驱动以适配亮/暗双主题，2026-08-29）──
 _LV_NEXT_CLS = {'标1': 'lvn-1', '标2': 'lvn-2', '标3': 'lvn-3',
@@ -2432,7 +2432,8 @@ def build_board(riders, periods, sched_stats, now, order_stats=None, std=None, a
         return max(0, int(rv['day_orders']) - int(combined.get(rv['name'], 0) or 0))
     # ⚠️ 6h18单人数/计费口径用剔后完单（2026-09-10 修：原用原始单量 → 与「达标 X/Y」两个数对不上）
     d18_cnt = sum(1 for rv in riders.values() if rv['day_hours'] >= BH and _net_o(rv) >= BO)
-    net_orders = max(0, sum(int(rv['day_orders']) for rv in riders.values()) - sum(combined.values()))
+    raw_orders = sum(int(rv['day_orders']) for rv in riders.values())   # 后台原始完单量（不扣改派）
+    net_orders = max(0, raw_orders - sum(combined.values()))
     kpi = {
         'active': active_cnt,
         'r5': sum(1 for rv in riders.values() if rv['day_orders'] >= 5),
@@ -2440,6 +2441,7 @@ def build_board(riders, periods, sched_stats, now, order_stats=None, std=None, a
         'd18_pct': (d18_cnt / scheduled_cnt * 100) if scheduled_cnt else 0,
         'b2b5': b2b5,
         'b2b5_pct': b2b5_pct,
+        'total_orders': raw_orders,
         'net_orders': net_orders,
         'percap': (net_orders / active_cnt) if active_cnt else 0,
         'transfer_riders': sum(1 for rv in riders.values() if (combined.get(rv['name'], 0) or 0) + (rv.get('invalid', 0) or 0) > 0),
@@ -2685,7 +2687,7 @@ def _day_block(data, su, ss, st_data, fee, _lvs, _sc, _pt):
              'sub2': f"({float(kpi.get('d18_pct') or 0):.1f}%)"},
             {'v': f'{b2p:.1f}%', 'k': f"标2-5占比（{kpi.get('b2b5', 0)}人）",
              'cls': ('ok' if b2p > 70 else ('warnc' if b2p >= 30 else 'bad')), 'sub2': ''},
-            {'v': str(kpi.get('net_orders', '-')), 'k': '全天完成单（剔改派）', 'cls': '', 'sub2': ''},
+            {'v': str(kpi.get('total_orders', '-')), 'k': '全天完成单', 'cls': '', 'sub2': ''},
             {'v': str(kpi.get('transfer_riders', '-')), 'k': '改派影响人数', 'cls': 'bad', 'sub2': ''},
         ],
         'fee': {
