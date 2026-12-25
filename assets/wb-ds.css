@@ -1,0 +1,200 @@
+/* ═══════════════════════════════════════════════════════════════
+   C2 · 深夜屏 2.0 — 工作台全站统一设计层（2026-12-24 预览稿）
+   只做「同一套语言」：表面层次 / 一色一义 / 统一圆角字号 / 表格与控件的统一手感
+   ═══════════════════════════════════════════════════════════════ */
+
+html,body{background:#070b14!important}
+body{
+  color:#EAF1FF!important;
+  font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Helvetica Neue",sans-serif!important;
+  -webkit-font-smoothing:antialiased;
+  background:
+    radial-gradient(1100px 520px at 10% -10%, rgba(61,220,255,.09), transparent 60%),
+    radial-gradient(900px 480px at 92% -4%, rgba(140,124,255,.12), transparent 60%),
+    #070b14!important;
+}
+
+/* ── 顶栏 / 标题条：去掉大色块，收成一条轻顶栏 ── */
+.titlebar,.page-hd,header{
+  background:transparent!important; color:#EAF1FF!important;
+  border-bottom:1px solid rgba(255,255,255,.09)!important; border-radius:0!important;
+  padding:10px 4px 14px!important; box-shadow:none!important;
+}
+.titlebar h1{font-size:20px!important;font-weight:800!important;letter-spacing:.2px}
+.meta,.sub,.meta2{color:#9AABC4!important}
+.sub b,.meta b{color:#C9D6EC!important}
+
+/* ── 卡片 ── */
+.card,.kpicard,.gapcard{
+  background:rgba(255,255,255,.048)!important; border:1px solid rgba(255,255,255,.09)!important;
+  border-radius:16px!important;
+  box-shadow:0 1px 0 rgba(255,255,255,.05) inset, 0 14px 34px rgba(0,0,0,.22)!important;
+}
+.card-hd{
+  background:transparent!important; color:#EAF1FF!important;
+  border-bottom:1px solid rgba(255,255,255,.09)!important; padding:13px 18px 11px!important;
+  font-size:15px!important; font-weight:800!important;
+}
+.card-hd .sub{color:#9AABC4!important;opacity:1!important;font-weight:500!important;font-size:12px!important}
+
+/* ── 结论横幅：轻色块 + 左侧色条，不再整条高饱和渐变 ── */
+.verdict{
+  background:rgba(255,255,255,.036)!important; color:#EAF1FF!important;
+  border:1px solid rgba(255,255,255,.09)!important; border-left:3px solid #3DDCFF!important;
+  border-radius:12px!important; padding:13px 18px!important;
+}
+.verdict.pass{background:linear-gradient(90deg,rgba(61,220,255,.13),rgba(140,124,255,.05))!important;border-left-color:#3DDCFF!important}
+.verdict.warn{background:linear-gradient(90deg,rgba(255,165,61,.15),transparent)!important;border-left-color:#FFA53D!important}
+.verdict.fail{background:linear-gradient(90deg,rgba(255,77,141,.15),transparent)!important;border-left-color:#FF4D8D!important}
+.verdict .v-main{font-size:26px!important;font-weight:800!important}
+.verdict .v-sub{opacity:.95!important;color:#C9D6EC!important}
+.verdict .v-tag{background:rgba(255,255,255,.10)!important;border:1px solid rgba(255,255,255,.20)!important;color:#EAF1FF!important}
+
+/* ── 页签 / chips：统一成胶囊 ── */
+.tabs{gap:6px!important}
+.tab{
+  background:rgba(255,255,255,.04)!important; border:1px solid rgba(255,255,255,.09)!important;
+  color:#C9D6EC!important; border-radius:999px!important;
+  padding:8px 14px!important; font-size:13px!important; font-weight:600!important;
+  transition:background .15s,border-color .15s,color .15s!important;
+}
+.tab:hover{background:rgba(255,255,255,.08)!important}
+.tab.active{
+  background:linear-gradient(135deg,rgba(61,220,255,.22),rgba(140,124,255,.20))!important;
+  border-color:rgba(61,220,255,.55)!important; color:#EAF1FF!important;
+  box-shadow:0 0 0 1px rgba(61,220,255,.14) inset!important;
+}
+.tab.qc-tab:not(.active),.tab.appeal-tab:not(.active),.tab.svc-tab:not(.active){color:#C9D6EC!important}
+
+/* ── 表格 ── */
+table{border-collapse:separate!important;border-spacing:0!important}
+thead th{
+  position:sticky; top:0; z-index:2;
+  background:#0b1220!important; color:#9AABC4!important;
+  border-bottom:1px solid rgba(255,255,255,.16)!important;
+  font-size:12px!important; font-weight:700!important; padding:9px 12px!important;
+}
+tbody td{border-bottom:1px solid rgba(255,255,255,.05)!important;padding:9px 12px!important}
+tbody tr:last-child td{border-bottom:0!important}
+tbody tr:hover td{background:rgba(255,255,255,.035)!important}
+tbody tr:nth-child(even) td{background:transparent!important}
+.pvtable th,.pvtable td{border:1px solid rgba(255,255,255,.08)!important}
+.pvtable th{background:rgba(255,255,255,.05)!important}
+.pvtable .pvlabel,.pvtable td:last-child{background:rgba(255,255,255,.03)!important}
+
+/* ── 数字瓦片 / KPI ── */
+.gapbar,.sumline,.kpirow,.kpis{gap:10px!important}
+.gapcard,.kpicard,.sumitem{
+  background:rgba(255,255,255,.04)!important; border:1px solid rgba(255,255,255,.07)!important;
+  border-radius:12px!important; padding:10px 14px!important;
+}
+.gapcard .k,.kpicard .k,.sumitem .k{color:#9AABC4!important}
+
+/* ── 控件 ── */
+input,select,textarea,.fbtn,.rbtn,.btn,button.shgo{
+  border-radius:10px!important;
+  background:rgba(255,255,255,.055)!important; color:#EAF1FF!important;
+  border:1px solid rgba(255,255,255,.16)!important;
+}
+input:focus,select:focus,textarea:focus{outline:none!important;border-color:rgba(61,220,255,.65)!important;box-shadow:0 0 0 3px rgba(61,220,255,.12)!important}
+.fbtn,.rbtn{color:#C9D6EC!important;transition:background .15s}
+.fbtn:hover,.rbtn:hover{background:rgba(255,255,255,.10)!important}
+.fbtn.active{background:linear-gradient(135deg,rgba(61,220,255,.22),rgba(140,124,255,.18))!important;color:#EAF1FF!important;border-color:rgba(61,220,255,.5)!important}
+
+/* ── 状态标签：色 + 字，不靠颜色单打 ── */
+.pill{border-radius:999px!important;font-size:12px!important;padding:2px 10px!important}
+.judge{border-radius:12px!important;font-size:13px!important;padding:11px 14px!important}
+.judge.ok,body[data-theme="dark"] .judge.ok{background:rgba(61,220,255,.12)!important;color:#9BE8FF!important;border:1px solid rgba(61,220,255,.28)!important}
+.judge.bad,body[data-theme="dark"] .judge.bad{background:rgba(255,77,141,.12)!important;color:#FFA0C0!important;border:1px solid rgba(255,77,141,.30)!important}
+
+/* ── 链接 / 按钮 ── */
+a,.pvlink,.rider-link{color:#7FD4FF!important}
+.pvlink{text-decoration:none!important;border-bottom:1px dashed rgba(127,212,255,.45)!important}
+
+/* ── 空态 ── */
+.dempty,.empty,.empty-row td{color:#9AABC4!important}
+
+/* ── 细滚动条 ── */
+*::-webkit-scrollbar{width:8px;height:8px}
+*::-webkit-scrollbar-thumb{background:rgba(255,255,255,.16);border-radius:4px}
+*::-webkit-scrollbar-thumb:hover{background:rgba(255,255,255,.26)}
+*::-webkit-scrollbar-track{background:transparent}
+
+/* ── 工作台外壳（顶栏/二级菜单）── */
+.topbar{background:rgba(9,14,24,.72)!important;backdrop-filter:blur(10px);border-bottom:1px solid rgba(255,255,255,.09)!important}
+.subbar{background:rgba(255,255,255,.02)!important;border-bottom:1px solid rgba(255,255,255,.06)!important}
+.subbar>button{border-radius:999px!important;padding:5px 12px!important;font-size:13px!important;border:1px solid transparent!important;background:transparent!important;color:#C9D6EC!important}
+.subbar>button:hover{background:rgba(255,255,255,.07)!important}
+.subbar>button.on{background:rgba(61,220,255,.14)!important;border-color:rgba(61,220,255,.40)!important;color:#EAF1FF!important}
+
+/* ── 分组细线卡片（今日/质量目标 内的小卡）── */
+.card-bd{color:#EAF1FF!important}
+.chips{gap:6px!important}
+.chip,.c{padding:5px 11px!important;border-radius:999px!important}
+
+@media (max-width:640px){
+  .titlebar h1{font-size:17px!important}
+  .card{border-radius:14px!important}
+  .card-hd{padding:11px 12px 9px!important;font-size:14px!important}
+  thead th,tbody td{padding:7px 8px!important}
+}
+
+/* ── 今日总览 · KPI 卡按状态上色（一色一义）：达标=绿、需跟进=橙、未达=粉、达标率=青紫渐变 ── */
+.kpi.good{border-color:rgba(34,211,165,.38)!important;background:linear-gradient(180deg,rgba(34,211,165,.07),rgba(255,255,255,.02))!important}
+.kpi.good .v{color:#3DDCFF!important}
+.kpi.bad{border-color:rgba(255,77,141,.42)!important;background:linear-gradient(180deg,rgba(255,77,141,.08),rgba(255,255,255,.02))!important}
+.kpi.bad .v{color:#FF4D8D!important}
+.kpi.warnc{border-color:rgba(255,165,61,.40)!important;background:linear-gradient(180deg,rgba(255,165,61,.08),rgba(255,255,255,.02))!important}
+.kpi.warnc .v{color:#FFA53D!important}
+.kpi.grad{border-color:rgba(61,220,255,.30)!important}
+.kpi.grad .v{background:linear-gradient(96deg,#3ddcff,#7c5cff 92%)!important;-webkit-background-clip:text!important;background-clip:text!important;color:transparent!important}
+.kpi .k .tag{color:inherit}
+.kpi .k .tag.warn{background:rgba(255,77,141,.16)!important;color:#FF7FAE!important}
+.kpi .k .tag.low{background:rgba(255,165,61,.16)!important;color:#FFB560!important}
+.kpi .k .tag.ok{background:rgba(61,220,255,.14)!important;color:#9BE8FF!important}
+
+/* ── 今日总览 · 四张卡各一个语义色（不再一个色到底）── */
+#kpiDay .v{color:#3DDCFF}
+#kpiDay.bad .v{color:#FF4D8D!important}
+#kpiGap{border-color:rgba(255,165,61,.40)!important;background:linear-gradient(180deg,rgba(255,165,61,.08),rgba(255,255,255,.02))!important}
+#kpiGap .v{color:#FFA53D!important}
+#kpiRate{border-color:rgba(61,220,255,.30)!important;background:linear-gradient(180deg,rgba(61,220,255,.06),rgba(255,255,255,.02))!important}
+#kpiRate .v{background:linear-gradient(96deg,#3ddcff,#7c5cff 92%)!important;-webkit-background-clip:text!important;background-clip:text!important;color:transparent!important}
+#kpiFail{border-color:rgba(167,139,250,.40)!important;background:linear-gradient(180deg,rgba(167,139,250,.09),rgba(255,255,255,.02))!important}
+#kpiFail .v{color:#B9A6FF!important}
+
+/* ═══ 语义色统一（沿用 2026-08-29 定稿：达标=青 #3DDCFF、需跟进=琥珀、未达=粉、中性=灰蓝）═══
+   今日/质量目标原本用绿 #22d3a5 当「达标」，与看板的青不一致 → 统一到青；绿只留给「在线」小圆点 */
+body{--ok:#3DDCFF;--ok-bg:rgba(61,220,255,.13);--ink3:#8A9AB3}
+.kpi.good .v,.kpi.ok .v{color:#3DDCFF!important}
+.kpi.good,.kpi.ok{border-color:rgba(61,220,255,.38)!important;background:linear-gradient(180deg,rgba(61,220,255,.07),rgba(255,255,255,.02))!important}
+.tag.ok{background:rgba(61,220,255,.14)!important;color:#9BE8FF!important}
+.chip.ok{background:rgba(61,220,255,.14)!important;border-color:rgba(61,220,255,.34)!important;color:#9BE8FF!important}
+#kpiDay .v{color:#3DDCFF}
+#kpiDay.bad .v{color:#FF4D8D!important}
+
+/* ═══ 令牌收口（2026-12-25）：墨色阶梯 + 达标色 + 次要色，全站一把尺 ═══
+   ⚠️ 不动 --warn / --bad / --low：dash/group/kpi 里 --warn 是粉(未达)，board 里 --warn 是琥珀，各自语义不同 */
+body{
+  --ink:#EAF1FF; --ink2:#C9D6EC; --ink3:#9AABC4; --mut:#8A9AB3;
+  --ink-strong:#EAF1FF; --ink-2:#C9D6EC; --ink-3:#9AABC4; --ink-4:#8A9AB3;
+  --ok:#3DDCFF; --ok-bg:rgba(61,220,255,.13);
+  --cyan:#3DDCFF; --brand:#7FD4FF; --info:#7FD4FF; --info-2:#7FD4FF;
+}
+
+/* ═══ 交互层配套（2026-12-25）：toast / 骨架屏 / 焦点环 / 减少动效 ═══ */
+.wb-toast-wrap{position:fixed;left:50%;bottom:26px;transform:translateX(-50%);display:flex;flex-direction:column;gap:8px;align-items:center;z-index:9999;pointer-events:none}
+.wb-toast{pointer-events:auto;display:flex;align-items:center;gap:10px;background:rgba(14,22,38,.96);border:1px solid rgba(255,255,255,.16);color:#EAF1FF;border-radius:999px;padding:9px 16px;font-size:13px;box-shadow:0 14px 34px rgba(0,0,0,.5);opacity:0;transform:translateY(10px) scale(.98);transition:opacity .18s ease,transform .18s ease;max-width:min(86vw,560px)}
+.wb-toast.in{opacity:1;transform:none}
+.wb-toast button{background:none;border:0;color:#3DDCFF;font-size:13px;font-weight:700;cursor:pointer;padding:0 2px;white-space:nowrap}
+.wb-toast button:hover{text-decoration:underline}
+.wb-skel{color:transparent!important;background:linear-gradient(90deg,rgba(255,255,255,.05),rgba(255,255,255,.12),rgba(255,255,255,.05))!important;background-size:200% 100%!important;animation:wbShimmer 1.35s linear infinite;border-radius:8px;min-height:16px;display:inline-block}
+@keyframes wbShimmer{0%{background-position:200% 0}100%{background-position:-200% 0}}
+:focus-visible{outline:2px solid rgba(61,220,255,.78)!important;outline-offset:2px!important;border-radius:8px}
+@media (prefers-reduced-motion: reduce){
+  .wb-skel{animation:none}
+  .wb-toast{transition:none}
+}
+
+.wb-toast.bad{border-color:rgba(255,77,141,.5)}
+.wb-toast.ok{border-color:rgba(61,220,255,.45)}

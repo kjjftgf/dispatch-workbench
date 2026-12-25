@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="zh-CN"><head>
 <link rel="icon" href="data:,"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>配送运营工作台 · C2</title>
+<title>配送工作台</title>
 <style>
 :root{
   --bg:#070b14; --bar:rgba(10,16,28,.86); --line:rgba(255,255,255,.10); --line2:rgba(255,255,255,.06);
@@ -113,7 +113,9 @@ iframe{flex:1;width:100%;border:0;background:transparent;display:block}
   nav button{font-size:12.5px;padding:5px 8px}
   .shift-chip{display:none}
 }
-</style></head>
+</style>
+<link rel="stylesheet" href="wb-ds.css?v=20261225g">
+<script src="wb-ds.js?v=20261225g"></script></head>
 <body>
 <div class="topbar">
   <div class="brand">配送台<span>DISPATCH DESK</span></div>
@@ -133,12 +135,12 @@ iframe{flex:1;width:100%;border:0;background:transparent;display:block}
 </div>
 
 <div class="subbar" id="subbar"></div>
-<div class="stage"><iframe id="frame" src="dash-c2.html?v=20261218i" title="内容区"></iframe></div>
+<div class="stage"><iframe id="frame" src="dash-c2.html?v=20261225a" title="内容区"></iframe></div>
 
 
 <div id="shmask">
   <div class="shcard">
-    <h3><b>🔗 分享预览链接</b><button class="shx" onclick="shClose()">×</button></h3>
+    <h3><b>🔗 分享预览链接</b><button class="shx" onclick="shClose()" aria-label="关闭分享弹层">×</button></h3>
     <div class="shsub">发给别人看用：对方只能看，不能改、不能下载报表；页面是混淆版、底部带水印，到期自动失效。<b>别把看板密码直接给人。</b></div>
     <div class="shrow">
       <input id="shNote" placeholder="给谁看（写在水印上）" style="width:170px" maxlength="20">
@@ -156,10 +158,10 @@ iframe{flex:1;width:100%;border:0;background:transparent;display:block}
 </div>
 <script>
 var SUB={
-  board:[["day","全天达成"],["spike","尖峰天贡献"],["shift","时段达成"],["level","档位达成"],["punctual","准时率"],
-         ["qc","橙色风暴抽检"],["appeal","不满意单明细"],["service","服务质量KPI"],["special","订单识别"]],
+  /* 2026-12-24 用户指定顺序：全天达成/时段达成/档位达成/订单识别/准时率/橙色风暴抽检/不满意单明细/服务质量KPI；尖峰天贡献原位置（第2位）不动 */
+  board:[["day","全天达成"],["spike","尖峰天贡献"],["shift","时段达成"],["level","档位达成"],["special","订单识别"],
+         ["callrate","电联率"],["punctual","准时率"],["qc","橙色风暴抽检"],["appeal","不满意单明细"],["service","服务质量KPI"]]
 };
-
 var VIEW='today', SUBKEY={board:'day'};
 var frame=document.getElementById('frame'), subbar=document.getElementById('subbar');
 
@@ -171,12 +173,25 @@ function fitChrome(){
 }
 window.addEventListener('resize',function(){ clearTimeout(window.__fct); window.__fct=setTimeout(fitChrome,120); });
 
+/* 尖峰天判定：读实时看板站点块的 data-peak（1=尖峰天=周末/恶天）→ true/false，读不到返回 null */
+var PEAK=null;
+function boardPeak(){
+  var doc=d(); if(!doc) return null;
+  var blks=doc.querySelectorAll('.site-block'); if(!blks.length) return null;
+  var vis=[], any1=false, any0=false, i;
+  for(i=0;i<blks.length;i++){ if(blks[i].style.display!=='none') vis.push(blks[i]); }
+  if(!vis.length) for(i=0;i<blks.length;i++) vis.push(blks[i]);
+  vis.forEach(function(b){ if(b.dataset.peak==='1') any1=true; else if(b.dataset.peak==='0') any0=true; });
+  if(any1) return true;
+  if(any0) return false;
+  return null;
+}
+/* 2026-12-24 用户要求：尖峰天贡献自动显隐 —— 非尖峰天从子菜单隐藏，尖峰天自动出现 */
 function renderSub(){
   var list=SUB[VIEW];
-  /* 非尖峰天：看板不渲染「尖峰天贡献」页 → 子菜单也去掉（2026-12-08 用户要求） */
-  if(list && VIEW==='board'){
-    var sdoc=d(); var sb=sdoc?sdoc.querySelector('.site-block[data-peak]'):null;
-    if(sb && sb.dataset.peak==='0'){
+  if(VIEW==='board'){
+    PEAK=boardPeak();
+    if(PEAK===false){
       list=list.filter(function(kv){ return kv[0]!=='spike'; });
       if(SUBKEY.board==='spike') SUBKEY.board='day';
     }
@@ -188,6 +203,7 @@ function renderSub(){
     return '<button class="'+on.trim()+'" data-k="'+kv[0]+'">'+kv[1]+'</button>';
   }).join('');
   subbar.querySelectorAll('button').forEach(function(b){
+    if(SUBKEY[VIEW]===b.dataset.k) b.setAttribute('aria-current','true'); else b.removeAttribute('aria-current');
     b.onclick=function(){ SUBKEY[VIEW]=b.dataset.k; renderSub(); applyView(); };
   });
   fitChrome();
@@ -201,6 +217,15 @@ function darken(){
     doc.documentElement.setAttribute('data-theme','dark');
     if(doc.body) doc.body.setAttribute('data-theme','dark');
     if(frame.contentWindow.applyTheme) frame.contentWindow.applyTheme('dark');
+    /* 2026-12-25：统一设计层 —— 每个 iframe 都挂同一份 wb-ds.css */
+    if(!doc.getElementById('wb-ds')){
+      var l=doc.createElement('link'); l.id='wb-ds'; l.rel='stylesheet'; l.href='wb-ds.css?v=20261225g';
+      (doc.head||doc.documentElement).appendChild(l);
+    }
+    if(!doc.getElementById('wb-ds-js')){
+      var sc=doc.createElement('script'); sc.id='wb-ds-js'; sc.src='wb-ds.js?v=20261225g';
+      (doc.head||doc.documentElement).appendChild(sc);
+    }
   }catch(e){}
 }
 
@@ -211,7 +236,7 @@ function splitBoard(tab){
     '.titlebar{display:none!important}.site-hd{display:none!important}.tabs{display:none!important}';
     (doc.head||doc.documentElement).appendChild(st); }
   var b=doc.querySelector('.tab[data-tab="'+tab+'"]');
-  if(b) b.click();
+  if(b){ if(b.hidden) b.hidden=false; b.click(); }
 }
 /* 统一令牌：让三个 iframe 的字号/圆角/字体跟外壳一套 */
 function unify(){
@@ -248,16 +273,26 @@ function fillCtx(){
     lt=dtxt?dtxt.slice(0,26):(VIEW==='today'?'数据 —':'看板 60 秒自动刷新');
   }
   document.getElementById('liveTxt').textContent=lt;
+  /* 尖峰天贡献显隐跟着看板刷新走（跨天/恶天变尖峰时自动出现或隐藏） */
+  if(VIEW==='board'){
+    var _p=boardPeak();
+    if(_p!==PEAK){
+      PEAK=_p;
+      if(_p===false && SUBKEY.board==='spike') SUBKEY.board='day';
+      renderSub();
+      splitBoard(SUBKEY.board);
+    }
+  }
 }
 
 function applyView(){
-  renderSub();   /* iframe 内容载入后才知道是不是尖峰天，子菜单要再筛一次 */
+  renderSub();   /* 子菜单随当前页（今日/看板）重绘 */
   if(VIEW==='board') splitBoard(SUBKEY.board);
   darken(); unify(); fillCtx(); if(VIEW==='board'){ syncBoard(); bindBoardSite(); }
 }
 
 
-/* ── 站点切换（外壳顶栏，2026-12-18）：顶栏 ↔ 实时看板 双向联动；今日 / 安全台账跟着走 ── */
+/* ── 站点切换（外壳顶栏，2026-12-18）：顶栏 ↔ 实时看板 双向联动；今日 跟着走 ── */
 var WB_TID='', WB_SYNCING=false;
 try{ WB_TID=localStorage.getItem('wb_site')||''; }catch(e){}
 function _esc(s){ return String(s==null?'':s).replace(/[&<>"]/g,function(c){return({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'})[c];}); }
@@ -284,7 +319,7 @@ function setSite(tid, fromBoard){
   /* 今日（值班屏）重拉（dash-c2 读 localStorage wb_site） */
   try{ if(frame.contentWindow && frame.contentWindow.__wbLoad) frame.contentWindow.__wbLoad(); }catch(e){}
   if(!fromBoard) syncBoard();
-  /* 安全台账页：按选中站点重载（无具体站点=默认页） */
+  if(window.wbToast){ var _sn=(sel&&sel.options&&sel.selectedIndex>=0)?sel.options[sel.selectedIndex].textContent:''; if(_sn) wbToast('已切换站点：'+_sn); }
 }
 function syncBoard(){
   /* 顶栏 → 实时看板：把它的「站点」下拉设到对应站点块（-1=全部） */
@@ -319,9 +354,9 @@ setInterval(loadSites, 60000);
 
 function go(view){
   VIEW=view;
-  document.querySelectorAll('#nav button').forEach(function(b){ b.classList.toggle('on',b.dataset.view===view); });
+  document.querySelectorAll('#nav button').forEach(function(b){ b.classList.toggle('on',b.dataset.view===view); if(b.dataset.view===view){ b.setAttribute('aria-current','page'); } else { b.removeAttribute('aria-current'); } });
   renderSub();
-  if(view==='today'){ frame.src='dash-c2.html?embed=1&v=20261218i'; return; }
+  if(view==='today'){ frame.src='dash-c2.html?embed=1&v=20261225a'; return; }
   if(view==='kpi'){ frame.src='kpi-c2.html'; return; }
   if(view==='board'){ frame.src='index.html?embed=1'; return; }
 }
@@ -369,10 +404,11 @@ function shNew(){
      shEl('shMsg').textContent='已生成（有效至 '+d.expire+'）：'+d.url;
      if(d.base) SHBASE=d.base;
      shList();
+     if(window.wbToast) wbToast('已生成只读链接（有效至 '+d.expire+'）', {kind:'ok'});
    }).catch(function(){ shEl('shMsg').textContent='网络错误'; });
 }
 function shCopy(tk){
-  var url=SHBASE+'/s/'+tk, ok=function(){ shEl('shMsg').textContent='已复制：'+url; };
+  var url=SHBASE+'/s/'+tk, ok=function(){ shEl('shMsg').textContent='已复制：'+url; if(window.wbToast) wbToast('已复制只读链接', {kind:'ok'}); };
   try{ navigator.clipboard.writeText(url).then(ok,ok); }catch(e){ ok(); }
 }
 function shRevoke(tk){

@@ -1,14 +1,13 @@
 <!DOCTYPE html>
-<html lang="zh-CN"><head>
-<link rel="icon" href="data:,"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<html lang="zh-CN"><head><link rel="icon" href="data:,"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>质量目标 · 月度目标值</title>
 <style>
 :root{
   --bg:#070b14; --card:rgba(255,255,255,.045); --card2:rgba(255,255,255,.028);
   --line:rgba(255,255,255,.10); --line2:rgba(255,255,255,.06);
-  --ink:#eaf1ff; --ink2:#9aabc4; --ink3:#62718a;
-  --cyan:#3ddcff; --violet:#7c5cff; --ok:#22d3a5; --low:#ffa53d; --warn:#ff4d8d;
-  --ok-bg:rgba(34,211,165,.13); --warn-bg:rgba(255,77,141,.15); --low-bg:rgba(255,165,61,.13);
+  --ink:#eaf1ff; --ink2:#9aabc4; --ink3:#8a9ab3;
+  --cyan:#3ddcff; --violet:#7c5cff; --ok:#3DDCFF; --low:#ffa53d; --warn:#ff4d8d;
+  --ok-bg:rgba(61,220,255,.13); --warn-bg:rgba(255,77,141,.15); --low-bg:rgba(255,165,61,.13);
   --shadow:0 18px 46px rgba(0,0,0,.48);
 }
 *{box-sizing:border-box}
@@ -40,9 +39,9 @@ body{margin:0;color:var(--ink);-webkit-font-smoothing:antialiased;background:var
 
 .msg{margin:0 0 12px;font-size:13px;padding:9px 12px;border-radius:10px;display:none}
 .msg.show{display:block}
-.msg.ok{background:var(--ok-bg);color:#7ff0cd;border:1px solid rgba(34,211,165,.30)}
+.msg.ok{background:var(--ok-bg);color:var(--ok);border:1px solid rgba(61,220,255,.30)}
 .msg.now{background:rgba(61,220,255,.10);color:var(--cyan);border:1px solid rgba(61,220,255,.28)}
-.msg.bad{background:var(--warn-bg);color:#ffa8c4;border:1px solid rgba(255,77,141,.32)}
+.msg.bad{background:var(--warn-bg);color:#FFB3CA;border:1px solid rgba(255,77,141,.32)}
 
 .tblwrap{overflow-x:auto;border:1px solid var(--line);border-radius:14px}
 table{width:100%;border-collapse:collapse;font-size:13px;min-width:1180px}
@@ -84,7 +83,7 @@ tbody td.dim{color:var(--ink3);font-weight:400}
     </div>
     <div class="card-bd">
       <div class="msg" id="msg"></div>
-      <div class="tblwrap"><table><thead id="th"></thead><tbody id="tb"><tr><td style="text-align:left;color:#62718a;padding:14px">读取中…</td></tr></tbody></table></div>
+      <div class="tblwrap"><table><thead id="th"></thead><tbody id="tb"><tr><td style="text-align:left;color:var(--ink3);padding:14px">读取中…</td></tr></tbody></table></div>
       <div style="margin-top:10px;font-size:12.5px;color:var(--ink3)">分值配色：<b style="color:var(--warn)">0分线</b> · <b style="color:var(--low)">60分线</b> · <b style="color:var(--ok)">100分线</b></div>
       <div class="foot">
         <div><b>口径</b> 八个场景（周中/周末 × 正常/雨/雪/恶劣天气）× 四项指标 × 0/60/100 分档</div>
@@ -129,11 +128,11 @@ function render(targets){
     });
     b+='</tr>';
   });
-  document.getElementById('tb').innerHTML=b||'<tr><td style="text-align:left;color:#62718a;padding:14px">没有数据</td></tr>';
+  document.getElementById('tb').innerHTML=b||'<tr><td style="text-align:left;color:var(--ink3);padding:14px">没有数据</td></tr>';
   var now=new Date();
   document.getElementById('src').innerHTML='共 <b>'+scs.length+'</b> 个场景 · '+
     ('0'+now.getHours()).slice(-2)+':'+('0'+now.getMinutes()).slice(-2)+' 读取'+
-    (scs.length<8?'　<span style="color:#ffa53c">⚠️ 只有 '+scs.length+' 个场景，请重新上传完整表</span>':'');
+    (scs.length<8?'　<span style="color:var(--low)">⚠️ 只有 '+scs.length+' 个场景，请重新上传完整表</span>':'');
 }
 
 function load(){
@@ -149,7 +148,7 @@ function load(){
     });
 }
 
-document.getElementById('rf').onclick=load;
+document.getElementById('rf').onclick=function(){ load(); if(window.wbToast) wbToast('已刷新目标值', {kind:'ok'}); };
 document.getElementById('up').onclick=function(){ document.getElementById('file').click(); };
 document.getElementById('tpl').onclick=function(){ location.href='api/kpi_template'; };
 document.getElementById('file').onchange=function(el){
@@ -161,13 +160,15 @@ document.getElementById('file').onchange=function(el){
       if(d&&d.ok){
         var short=(d.count&&d.count<8)?('　⚠️ 只解析到 '+d.count+' 个场景（少于 8）——请用「下载模板」改值后再传'):'';
         msg('已更新 '+(d.count||'?')+' 个场景'+(d.msg?(' · '+esc(d.msg)):'')+short, short?'bad':'ok');
+        if(window.wbToast) wbToast('已更新 '+(d.count||'?')+' 个场景'+(short?'（少于8个）':''), {kind: short?'bad':'ok'});
         load();
-      } else { msg('上传失败：'+esc((d&&(d.err||d.msg))||'未知错误'),'bad'); }
+      } else { msg('上传失败：'+esc((d&&(d.err||d.msg))||'未知错误'),'bad'); if(window.wbToast) wbToast('上传失败：'+((d&&(d.err||d.msg))||'未知错误'), {kind:'bad', ms:3600}); }
     })
-    .catch(function(e){ msg('上传失败：'+esc(e.message||e),'bad'); });
+    .catch(function(e){ msg('上传失败：'+esc(e.message||e),'bad'); if(window.wbToast) wbToast('上传失败：'+(e.message||e), {kind:'bad', ms:3600}); });
   el.value='';
 };
 
 load();
+setInterval(load, 60000);   // 2026-12-25：目标值/场景表被改后页面自己跟上，不用手点刷新
 </script>
 </body></html>

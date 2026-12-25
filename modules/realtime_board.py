@@ -121,10 +121,10 @@ BASE_HOURS, BASE_ORDERS = 6, 18  # 全天达成基准（标1）
 # 看板每轮刷新登记到此，查询时按 team_id 取；取不到填 None = 不做站点过滤（单站点导出的等价行为）
 _SITE_NAMES = {}
 
-APP_VERSION = 'oss-1.1.9'  # 开源源码版自己的版本号（与 Gitee 安装包的 vX 序列不是一套）
+APP_VERSION = 'oss-1.2.0'  # 与 main.py VERSION 同步（检测更新用）
 # ⚠️ 页面 CSS/JS 版本戳：改了页面 JS/CSS 必须递增 jsN —— fetchLatest 发现服务端版本与页面版本不一致
 #    就自动整页刷新，用户不再需要手动强制刷新（局部刷新只换 body，<script> 里的旧 JS 不会更新）
-BOARD_VER = APP_VERSION + '-js19'   # 2026-12-08 非尖峰天不渲染尖峰天贡献页；改动 CSS/JS 必 +1 让已开页面整页重载
+BOARD_VER = APP_VERSION + '-js31'   # 2026-12-24 新增「📞 电联率」页签（T-1 大网运单明细）；改动 CSS/JS 必 +1 让已开页面整页重载
 
 # ── 晋升档位（档位达成表「晋升档位」列：标1-标5 逐档分色，CSS 类驱动以适配亮/暗双主题，2026-08-29）──
 _LV_NEXT_CLS = {'标1': 'lvn-1', '标2': 'lvn-2', '标3': 'lvn-3',
@@ -160,6 +160,8 @@ def format_status(ws_val):
     if isinstance(ws_val, (int, float)):
         return _STATUS_MAP.get(int(ws_val), _STATUS_MAP[3])
     return _STATUS_MAP[3]
+
+
 
 def _board_pass():
     """看板访问密码：读 data/board_pass.txt；没有就随机生成一个写回去。
@@ -211,6 +213,24 @@ def fmt_hours(h):
     if mm == 0: return f'{hh}小时'
     return f'{hh}小时{mm}分钟'
 
+try:                                      # 姓名拼音首字母/全拼（搜索用；2026-12-24 加）
+    from pypinyin import lazy_pinyin as _lazy_pinyin, Style as _PyStyle
+except Exception:
+    _lazy_pinyin = None
+
+
+def pinyin_keys(name):
+    """姓名 → 'zxp|zhangxipeng'（首字母|全拼，小写）；没装 pypinyin 返回空串"""
+    if not _lazy_pinyin or not name:
+        return ''
+    try:
+        ini = ''.join(_lazy_pinyin(str(name), style=_PyStyle.FIRST_LETTER, errors='ignore')).lower()
+        full = ''.join(_lazy_pinyin(str(name), style=_PyStyle.NORMAL, errors='ignore')).lower()
+        return (ini + '|' + full).replace(' ', '')
+    except Exception:
+        return ''
+
+
 def sched_left_min(sched_periods, now_h, cutoff_h=24.0):
     """当天还能补的「时段时长」：本人排班时段 ∩ [现在, 截止] 的分钟数。
     例：只排夜宵1(20:00-22:00)、现在 21:55 → 5 分钟；排夜宵2(22:00-24:00) → 2小时。
@@ -245,8 +265,7 @@ def _dl_oss(cdp, path, body, ver='1.0', out_path=None):
     if not url:
         return None
     url = url.replace('http://', 'https://')
-    subprocess.run(['curl', '-s', '-H', 'User-Agent: Mozilla/5.0', url, '-o', str(out_path)],
-                   capture_output=True, timeout=120, **cdp_core._no_window_kw())
+    _curl_to(url, out_path, 120)
     if out_path.exists() and out_path.stat().st_size > 10000:
         return str(out_path)
     return None
@@ -264,6 +283,24 @@ def _att_data_rows(path):
         return n
     except Exception:
         return 0
+
+def _curl_to(url, out_path, timeout=180):
+    """下载到 .tmp 再 os.replace：避免别的读方（api 路由/工具脚本）读到半截文件。
+    2026-12-25：日志里 98× Bad magic number + 60× 订单识别解析失败 + 25× Bad CRC-32
+    都是读到正在被 curl 覆盖的 xlsx 造成的。"""
+    out_path = Path(out_path)
+    tmp = out_path.with_name(out_path.name + '.tmp')
+    subprocess.run(['curl', '-s', '-H', 'User-Agent: Mozilla/5.0', url, '-o', str(tmp)],
+                   capture_output=True, timeout=timeout, **cdp_core._no_window_kw())
+    if tmp.exists() and tmp.stat().st_size > 0:
+        os.replace(tmp, out_path)
+    else:
+        try:
+            tmp.unlink()
+        except Exception:
+            pass
+    return out_path
+
 
 def fetch_attendance(cdp, team_id, out_path):
     """同步导出当天实时出勤 → xlsx 路径（数据行过少时重拉一轮）
@@ -608,8 +645,7 @@ def fetch_order_stats(cdp, team_id, today, cache_path=None, max_age=120, site_na
         oss = oss.replace('http://', 'https://')
         out_dir = cache_path.parent if cache_path else Path.home() / 'Downloads'
         out = out_dir / 'live_运单.xlsx'
-        subprocess.run(['curl', '-s', '-H', 'User-Agent: Mozilla/5.0', oss, '-o', str(out)],
-                       capture_output=True, timeout=180, **cdp_core._no_window_kw())
+        _curl_to(oss, out, 180)
         if not out.exists() or out.stat().st_size < 10000:
             return stale if stale else (None, None, None, None, None)
         combined, transfer_only, tdetail = lv_mod.read_transfer_data(str(out_dir), with_detail=True)
@@ -745,8 +781,7 @@ def fetch_special_orders(cdp, team_id, today, cache_path=None, max_age=120):
         oss = oss.replace('http://', 'https://')
         out = cache_dir / f'live_special_{team_id}.xlsx'
         try:
-            subprocess.run(['curl', '-s', '-H', 'User-Agent: Mozilla/5.0', oss, '-o', str(out)],
-                           capture_output=True, timeout=180, **cdp_core._no_window_kw())
+            _curl_to(oss, out, 180)
             if not out.exists() or out.stat().st_size < 10000:
                 return stale_rows if stale_rows is not None else None
             rows = _parse_special_xlsx(str(out))
@@ -827,6 +862,11 @@ def fetch_track_detail(cdp, team_id, day, cache_path=None, max_age=1800):
     except Exception:
         return None
     now = time.time()
+    # 2026-12-25：该表 T+1 归档，查「今天」恒 0 行（历史 32 天缓存全是 rows:0 印证）。
+    # 之前每 6h 仍去 exportDetail 一次（实测 6~16s，还和电联率抢同一账号额度撞 303）
+    # → 白天查今天时直接判定 0 行，不打接口、不落盘。
+    if day == time.strftime('%Y-%m-%d'):
+        return {'date': day, 'rows': 0, 'ids': set()}
     if cache_path and cache_path.exists() and (now - cache_path.stat().st_mtime) < max_age:
         try:
             d = json.loads(cache_path.read_text(encoding='utf-8'))
@@ -864,6 +904,147 @@ def fetch_track_detail(cdp, team_id, day, cache_path=None, max_age=1800):
     except Exception as e:
         print(f'⚠️ 大网运单明细拉取异常: {e}')
         return None
+
+
+_CALLRATE_TRY = {}
+
+
+def fetch_call_rate(cdp, team_id, cache_path=None, max_age=21600):
+    """送达电联率（2026-12-24 加，看板「📞 电联率」页签）。
+
+    数据源＝考核数据明细(新)→专送商绩效→大网运单明细（perfDetail.exportDetail TRACK_DETAIL），
+    **只有 T-1 才有数据**（查当天恒 0 行 400/303 太频繁 → 一天只拉一次，结果落 json 缓存）。
+    口径（同 2026-12-24 导出群里的电联率明细）：
+      电联率 = 是否有效电联单=是 的单数 ÷ 接单量（明细全部行数）
+      0/60/100 分线 = 30% / 55% / 65%（12 月满分线 65%，分母官方已改有效完单量，页面按接单口径展示，脚注写明）
+      IM 及时回复率 = 是否im及时回复单 ÷ 是否用户咨询单
+    返回 {'date','gen_at','orders','called','rate','im_ok','im_ask','im_rate','below65','below55','riders','rows'}；
+    失败返回 None（有旧缓存则回旧缓存，页面按其 date 显示）。"""
+    try:
+        import base64
+        import io
+        import openpyxl
+    except Exception:
+        return None
+    yday = (datetime.now() - timedelta(days=1)).strftime('%Y-%m-%d')
+
+    def _load():
+        try:
+            return json.loads(cache_path.read_text(encoding='utf-8')) if cache_path and cache_path.exists() else None
+        except Exception:
+            return None
+
+    old_d = _load()
+
+    def _hist(d):
+        """写入/更新历史（环比用，保留最近 30 天）并给 d['prev'] 挂上一天"""
+        try:
+            if not d or not d.get('date') or not cache_path:
+                return d
+            hp = cache_path.with_name(cache_path.name.replace('live_callrate_', 'live_callrate_hist_'))
+            hist = []
+            if hp.exists():
+                try:
+                    hist = json.loads(hp.read_text(encoding='utf-8')) or []
+                except Exception:
+                    hist = []
+            row = {'date': d['date'], 'rate': d.get('rate', 0), 'called': d.get('called', 0),
+                   'orders': d.get('orders', 0), 'below65': d.get('below65', 0), 'below55': d.get('below55', 0)}
+            hist = [x for x in hist if x.get('date') != row['date']] + [row]
+            hist.sort(key=lambda x: x.get('date') or '')
+            hist = hist[-30:]
+            tp = hp.with_suffix('.json.tmp')
+            tp.write_text(json.dumps(hist, ensure_ascii=False), encoding='utf-8')
+            os.replace(tp, hp)
+            prev = [x for x in hist if (x.get('date') or '') < row['date']]
+            if prev:
+                d['prev'] = prev[-1]
+        except Exception as e:
+            print(f'⚠️ 电联率历史写入失败（不影响页面）: {e}')
+        return d
+    # 2026-12-25 改：电联率是 T+1 的「昨天整天」快照，同一 yday 拿到就是终值。
+    # 原来按 mtime<6h 判缓存 → 每轮都会重新 exportDetail（实测 6.3s/次，还常撞 303），
+    # 白烧 CPU/接口额度。现在：date==yday 且 12h 内直接用缓存；超过 12h 才允许再验一次。
+    if old_d and old_d.get('date') == yday and cache_path and \
+            (time.time() - cache_path.stat().st_mtime) < 12 * 3600:
+        return _hist(old_d)
+    # 限流保护：exportDetail 有账号级 303「请求太频繁」，失败后 10 分钟内不再重试
+    if time.time() - _CALLRATE_TRY.get(str(team_id), 0) < 600:
+        return _hist(old_d)
+    _CALLRATE_TRY[str(team_id)] = time.time()
+    try:
+        day0 = int(time.mktime(time.strptime(yday, '%Y-%m-%d')) * 1000)
+        body = {'params': {'request': {'queryParam': {'ds': [day0, day0 + 86399000],
+                                                     'team_id': [str(team_id)]},
+                                      'tabCode': 'TRACK_DETAIL', 'planType': 'KPI_AGENCY'}}}
+        r = cdp_core.call_api(cdp, 'xtop.performance.fs.opp.perfDetail.exportDetail', body, ver='1.0')
+        res = (json.loads(r).get('result') or {})
+        d = res.get('data')
+        if not (isinstance(d, dict) and d.get('data')):
+            print(f'⚠️ 电联率拉取无数据（code={res.get("code")} {str(res.get("message"))[:30]}）'
+                  + ('，沿用旧缓存 ' + str(old_d.get('date')) if old_d else ''))
+            return _hist(old_d)
+        # ⚠️ 不能 read_only=True（导出 xlsx 无 dimension 声明 → 只读到 1 行），用普通模式
+        wb = openpyxl.load_workbook(io.BytesIO(base64.b64decode(d['data'])), data_only=True)
+        ws = wb.worksheets[0]
+        it = ws.iter_rows(values_only=True)
+        hdr = [str(x) if x is not None else '' for x in next(it)]
+        idx = {h: i for i, h in enumerate(hdr)}
+        def _g(row, name):
+            i = idx.get(name)
+            return row[i] if i is not None and i < len(row) else None
+        def _yes(v):
+            return str(v).strip() in ('是', 'Y', 'y', '1', 'true', 'True')
+        agg, orders, called, im_ok, im_ask = {}, 0, 0, 0, 0
+        for row in it:
+            if not _g(row, '接单运单号') and not _g(row, '骑手姓名'):
+                continue
+            nm = str(_g(row, '骑手姓名') or '').strip()
+            if not nm:
+                continue
+            orders += 1
+            c1 = 1 if _yes(_g(row, '是否有效电联单')) else 0
+            called += c1
+            a = agg.setdefault(nm, {'name': nm, 'orders': 0, 'called': 0, 'im_ok': 0, 'im_ask': 0})
+            a['orders'] += 1
+            a['called'] += c1
+            if _yes(_g(row, '是否im及时回复单')):
+                im_ok += 1
+                a['im_ok'] += 1
+            if _yes(_g(row, '是否用户咨询单')):
+                im_ask += 1
+                a['im_ask'] += 1
+        wb.close()
+        if orders == 0:
+            # T+1 还没出数（当天凌晨拉前一天常是「表头 + 0 行」）：不覆盖缓存，沿用上一天
+            print(f'⚠️ 电联率 {yday} 明细还没出数（0 行）'
+                  + ('，沿用 ' + str(old_d.get('date')) if old_d else ''))
+            return _hist(old_d)
+        rows = []
+        for a in agg.values():
+            rt = (a['called'] / a['orders'] * 100) if a['orders'] else 0
+            a['rate'] = round(rt, 1)
+            a['gap_pt'] = round(rt - 65, 1)
+            rows.append(a)
+        rows.sort(key=lambda x: (x['rate'], -x['orders'], x['name']))
+        out = {
+            'date': yday, 'gen_at': int(time.time() * 1000),
+            'orders': orders, 'called': called,
+            'rate': round(called / orders * 100, 1) if orders else 0,
+            'im_ok': im_ok, 'im_ask': im_ask,
+            'im_rate': round(im_ok / im_ask * 100, 1) if im_ask else 0,
+            'below65': sum(1 for x in rows if x['rate'] < 65),
+            'below55': sum(1 for x in rows if x['rate'] < 55),
+            'riders': len(rows), 'rows': rows,
+        }
+        if cache_path:
+            tmp = cache_path.with_suffix('.json.tmp')
+            tmp.write_text(json.dumps(out, ensure_ascii=False), encoding='utf-8')
+            os.replace(tmp, cache_path)
+        return _hist(out)
+    except Exception as e:
+        print(f'⚠️ 电联率拉取异常: {e}')
+        return _hist(old_d)
 
 
 def _parse_special_xlsx(path):
@@ -1228,8 +1409,7 @@ def fetch_appeal_stats(cdp, team_id, today, cache_path=None, max_age=120, order_
         if not file_url:
             return None
         out = (cache_path.parent if cache_path else Path.home() / 'Downloads') / 'live_违规.csv'
-        subprocess.run(['curl', '-s', '-H', 'User-Agent: Mozilla/5.0', file_url, '-o', str(out)],
-                       capture_output=True, timeout=120, **cdp_core._no_window_kw())
+        _curl_to(file_url, out, 120)
         if not out.exists() or out.stat().st_size < 60:
             return None
         raw = out.read_bytes()
@@ -1639,7 +1819,7 @@ def _budget_html(svc):
     trs = []
     for b in rows:
         trs.append(
-            f'<tr><td><b>{esc(b["name"])}</b><div style="font-size:12px;color:#A0AEC0">{esc(b["unit"])}</div></td>'
+            f'<tr><td><b>{esc(b["name"])}</b><div style="font-size:12px;color:var(--ink-4)">{esc(b["unit"])}</div></td>'
             f'<td>{b["rate"] * 100:.2f}%</td>'
             f'<td>{b["score"]:.1f}</td>'
             f'<td>{b["orders"]}</td>'
@@ -1649,7 +1829,7 @@ def _budget_html(svc):
             f'<td class="{_cls(b["remain100"])}">{b["remain100"]:+d}</td></tr>')
     return ('<div class="aggr" style="border-top:1px dashed #E2E8F0;display:flex;align-items:center;gap:12px;flex-wrap:wrap">'
             '<div style="font-weight:700">🛡 今日容错额度</div>'
-            '<div style="font-size:12px;color:#718096">容错单量＝每 1 个坏单需多少总单量才守住该分值线'
+            '<div style="font-size:12px;color:var(--ink-3)">容错单量＝每 1 个坏单需多少总单量才守住该分值线'
             '（平台口径 ⌈1÷(1−目标率)⌉；不满意率 ⌈1÷目标率⌉）；允许坏单＝⌊今日单量÷容错单量⌋；'
             '剩余＝允许−已用（+ 仍有额度 / 负 已超）</div></div>'
             '<table><thead><tr><th>指标</th><th>当前值</th><th>得分</th><th>今日单量</th>'
@@ -2347,7 +2527,7 @@ def build_board(riders, periods, sched_stats, now, order_stats=None, std=None, a
     }
 
 def _short_site_name(name):
-    """『北京-某代理商-某某站_专送』→『某某站』（值班屏标题用短名）"""
+    """『北京-某运营商-某某站_新专送』→『某某站』（值班屏标题用短名）"""
     s = str(name or '').split('_')[0].strip()
     parts = [p for p in s.split('-') if p.strip()]
     return parts[-1] if len(parts) >= 2 else (s or '')
@@ -2417,6 +2597,67 @@ def build_c2_state(data, team_name, tid):
         'att': round(float(su.get('rate') or 0), 1),
         'rank': rank,
         'remind': data.get('remind') or {'rows': []},
+        'day': _day_block(data, su, ss, st_data, fee, _lvs, _sc, _pt),
+    }
+
+
+def _day_block(data, su, ss, st_data, fee, _lvs, _sc, _pt):
+    """☀️ 全天达成整块（2026-12-19：今日页 dash-c2 复刻看板「全天达成」区域）。
+    字段口径与 render_html 的 day pane 同源：横幅/四卡/五卡/服务费/场景三行/未达标明细。"""
+    kpi = st_data.get('kpi') or {}
+    drate = float(su.get('rate') or 0)
+    frate = float(fee.get('rate') or 0)
+    faggr = float(fee.get('aggr') or 0)
+    peak = float(ss.get('peak_rate', 0) or 0)
+    gap_need = max(0, int(su.get('sched_target') or 0) - int(su.get('active') or 0))
+    bh = int((_lvs[0] or {}).get('hours') or 6)
+    bo = int((_lvs[0] or {}).get('orders') or 18)
+    b2p = float(kpi.get('b2b5_pct') or 0)
+    settle = str(fee.get('settle') or '').replace('&lt;', '<').replace('&gt;', '>')
+    return {
+        'cls': ('pass' if drate >= _sc else ('warn' if drate >= 70 else 'fail')),
+        'rate': round(drate, 1),
+        'tag': (f'✅ 已达标（≥{_sc:.0f}%）' if drate >= _sc else
+                ('⚠️ 达成率不足' if drate >= 70 else '❌ 未达标')),
+        'vsub': (f"应排 {fee.get('sched', 0)} 人 / 实排 {fee.get('sched_actual', 0)} 人 · "
+                 f"达标 {su.get('passed', 0)}/{fee.get('sched', 0)} 人"),   # 达成率/加权/计费 已在 feebar，别重复
+        'gapbar': [
+            {'v': int(su.get('site_total') or 0), 'k': '站点人数', 'cls': 'info', 'gapn': '', 'gapcls': ''},
+            {'v': int(su.get('scheduled') or 0), 'k': '当天排班人数', 'cls': '', 'gapn': '', 'gapcls': ''},
+            {'v': int(su.get('sched_target') or 0), 'k': '应排人数', 'cls': '',
+             'gapn': f'缺口 {gap_need}', 'gapcls': ('up' if gap_need <= 0 else 'down')},
+            {'v': int(su.get('active') or 0), 'k': '活跃人数', 'cls': 'ok', 'gapn': '', 'gapcls': ''},
+        ],
+        'kpirow': [
+            {'v': f"{float(kpi.get('percap') or 0):.2f}", 'k': '人效（单/人）', 'cls': '', 'sub2': ''},
+            {'v': str(kpi.get('d18', '-')), 'k': f'{bh}h{bo}单人数', 'cls': '',
+             'sub2': f"({float(kpi.get('d18_pct') or 0):.1f}%)"},
+            {'v': f'{b2p:.1f}%', 'k': f"标2-5占比（{kpi.get('b2b5', 0)}人）",
+             'cls': ('ok' if b2p > 70 else ('warnc' if b2p >= 30 else 'bad')), 'sub2': ''},
+            {'v': str(kpi.get('net_orders', '-')), 'k': '全天完成单（剔改派）', 'cls': '', 'sub2': ''},
+            {'v': str(kpi.get('transfer_riders', '-')), 'k': '改派影响人数', 'cls': 'bad', 'sub2': ''},
+        ],
+        'fee': {
+            'sched': fee.get('sched', 0), 'threshold': fee.get('threshold', 0),
+            'th_label': fee.get('th_label', f'{_sc:.0f}%'), 'cap': fee.get('cap', 0),
+            'passed': fee.get('passed', 0),
+            'rate': round(frate, 1), 'rate_cls': ('up' if frate >= _sc else 'down'),
+            'aggr': round(faggr, 1), 'aggr_cls': ('up' if faggr >= _pt else 'down'),
+            'bonus_locked': fee.get('bonus_locked', 0), 'bonus_full': fee.get('bonus_full', 12),
+            'bonus_suffix': bonus_suffix(fee, sep=' / '),
+            'billed': fee.get('billed', 0),
+            'peak_rate': round(peak, 1), 'peak_cls': ('up' if peak >= 95 else 'down'),
+            'settle': settle, 'settle_cls': fee.get('settle_cls', ''),
+        },
+        'scene': su.get('scene') or '', 'jf': su.get('jf') or '',
+        'jfcls': su.get('jf_cls') or 'muted',
+        'tf': f"📋 改派扣减合计：{su.get('transfer_total', 0)}单",
+        'fail_rows': [{
+            'name': r.get('name', ''), 'work': r.get('work', ''),
+            'delivering': r.get('delivering', 0), 'net': r.get('net', 0),
+            'hours': fmt_hours(r.get('hours') or 0), 'gap_o': r.get('gap_o', 0),
+            'gap_h': fmt_hours(r.get('gap_h') or 0), 'last_shift': r.get('last_shift', ''),
+        } for r in (st_data.get('fail_rows') or [])],
     }
 
 
@@ -2484,14 +2725,16 @@ def render_html(data, team_name, interval, pfx='s0', tid=0):
     _sp_line = spd.get('line', 0)
     _sp_up_pct = (_sp_upper / _sp_tot * 100) if _sp_tot else 0
     _sp_need = max(0, _sp_line - _sp_ok)
+    # 2026-12-22 用户要求：姓名前面加序号列（1,2,3…按当前排序顺序，JS renumberIdx 在排序/搜索后重编号）
+    _sp_rows = [r for r in (spd.get('rows') or []) if r.get('active')]
     sp_rows_html = '\n'.join(
-        f'<tr><td>{esc(r["name"])}</td><td>{work_pill(r["work"])}</td><td>{r["delivering"]}</td>'
+        f'<tr data-py="{pinyin_keys(r["name"])}"><td class="sp-idx">{_i}</td><td>{esc(r["name"])}</td><td>{work_pill(r["work"])}</td><td>{r["delivering"]}</td>'
         f'<td>{r["net"]}单</td><td>{fmt_hours(r["hours"])}</td>'
         f'<td class="down">{r["do_n"]}单</td><td class="down">{fmt_hours(r["dt_m"] / 60)}</td>'
-        f'<td>{str(r["rnd"]) + " 次" if r["rnd"] else "—"}</td>'
+        f'<td>{str(r["rnd"]) + " 次" if r["rnd"] else "0 次"}</td>'
         f'<td>{esc(r["last_shift"])}</td></tr>'
-        for r in (spd.get('rows') or []) if r.get('active')) or \
-        '<tr><td colspan="9" style="color:#718096;padding:10px 18px">当前没有未达标的有出勤骑手</td></tr>'
+        for _i, r in enumerate(_sp_rows, 1)) or \
+        '<tr><td colspan="10" style="color:var(--ink-3);padding:10px 18px">当前没有未达标的有出勤骑手</td></tr>'
 
     spike_html = f'''
   <div class="tabpane" data-pane="spike">
@@ -2510,16 +2753,16 @@ def render_html(data, team_name, interval, pfx='s0', tid=0):
     </div>
     <div class="shift-search"><input type="text" class="shift-search-input" placeholder="🔍 搜索骑手姓名 / 状态 / 班次" oninput="searchSpike(this)"></div>
     <div class="faildet">
-      <div class="faildet-hd">📋 未达标骑手明细（{spd.get('shown', 0)} 人）· 点表头可升/降序 ⇅</div>
-      <table>
-        <thead><tr><th>姓名</th><th>状态</th><th>配送中</th><th>剔除后完单</th><th>在线时长</th><th>差单量</th><th>差时长</th><th>上下线次数</th><th>最后班次</th></tr></thead>
+      <div class="faildet-hd">📋 未达标骑手明细（{spd.get('shown', 0)} 人）· 点表头可升/降序 ⇅ · 表头下输入框可叠加筛选</div>
+      <table data-colfilter="1">
+        <thead><tr><th>序号</th><th>姓名</th><th>状态</th><th>配送中</th><th>剔除后完单</th><th>在线时长</th><th>差单量</th><th>差时长</th><th>上下线次数</th><th>最后班次</th></tr></thead>
         <tbody>
 {sp_rows_html}
         </tbody>
       </table>
     </div>
-    <div style="padding:8px 18px 14px;font-size:12px;color:#718096">口径：时长取「全天在线时长」（在线状态累计，下线后携在途单不计）；完单取「剔除后完单」（扣改派/无效，与全天达成同口径）；
-    达标线 = 全天在线 ≥10小时30分钟 且 完单 ≥30单；分母=实排 {_sp_tot} 人（listScheduleStatistics 全天实排）；65%=60 分线。上下线次数 = 差时长 ÷ 5 分钟（一次上下线按 5 分钟计），向上取整；差时长 0 的显示「—」。
+    <div style="padding:8px 18px 14px;font-size:12px;color:var(--ink-3)">口径：时长取「全天在线时长」（在线状态累计，下线后携在途单不计）；完单取「剔除后完单」（扣改派/无效，与全天达成同口径）；
+    达标线 = 全天在线 ≥10小时30分钟 且 完单 ≥30单；分母=实排 {_sp_tot} 人（listScheduleStatistics 全天实排）；65%=60 分线。上下线次数 = 差时长 ÷ 5 分钟（一次上下线按 5 分钟计），向上取整；差时长 0 的显示「0 次」。
     明细只显示有出勤的未达标骑手（未出勤 {spd.get('no_show', 0)} 人不列，同全天达成）。</div>
   </div>
   </div>
@@ -2553,7 +2796,7 @@ def render_html(data, team_name, interval, pfx='s0', tid=0):
             _st = SHIFT_MAP[pn]['start']
             _hhmm = f'{int(_st):02d}:{int(round((_st - int(_st)) * 60)):02d}'
             return ('<div class="shift-detail" data-shift="' + str(idx) + '">'
-                    '<div style="padding:12px 18px;color:#718096">⏳ ' + esc(pn)
+                    '<div style="padding:12px 18px;color:var(--ink-3)">⏳ ' + esc(pn)
                     + ' 尚未开始（' + _hhmm + ' 起）</div></div>')
         htmls = []
         if det['fails']:
@@ -2651,7 +2894,7 @@ def render_html(data, team_name, interval, pfx='s0', tid=0):
     pv_rows = (pv_row('应排目标', 'tgt', lambda v: str(v))
                + pv_row('实排目标', 'sched', lambda v: str(v))
                + pv_row('达标骑手', 'passed', lambda v: str(v)))
-    # 排班未出勤 / 出勤不达标（横向加行，红色数字可点弹窗；未开始的时段显示—）
+    # 排班未出勤 / 出勤不达标（横向加行，红色数字可点弹窗；未开始的时段显示 0 —— 2026-12-25 用户要求统一用 0 不用 —）
     st_by_p = {pr['period']: pr for pr in st_data.get('period_rows', [])}
     now_hh = float(data['now'].split(':')[0]) + float(data['now'].split(':')[1]) / 60
     shift_start = {s[0]: s[1] for s in SHIFTS}
@@ -2663,15 +2906,15 @@ def render_html(data, team_name, interval, pfx='s0', tid=0):
             if p == '全天':
                 cells.append(f'<td class="col-all" class="{"down" if v else "mutedc"}">{v}</td>')
             elif shift_start.get(p, 0) > now_hh:
-                cells.append('<td style="color:#333333">—</td>')
+                cells.append('<td class="mutedc">0</td>')   # 2026-12-25 用户：没数值统一显示 0，不用 —
             elif v:
                 cells.append(f'<td class="down"><a class="rider-link warn" data-rider="{tkey}" data-period="{esc(p)}">{v}</a></td>')
             else:
-                cells.append('<td style="color:#333333">0</td>')
+                cells.append('<td class="mutedc">0</td>')
         return ''.join(cells) + '</tr>'
     pv_rows += (st_row('排班未出勤', 'no_show', 'nosh')
                 + pv_row('达标率', 'rate',
-                         lambda v: '—' if v is None else f'{min(v, 1.0) * 100:.0f}%'))
+                         lambda v: '0%' if v is None else f'{min(v, 1.0) * 100:.0f}%'))
     # 各时段明细（全部渲染，默认显示当前时段，点击时段名切换）
     shift_detail_blocks = []
     for i, pn in enumerate(pns):
@@ -2745,6 +2988,143 @@ def render_html(data, team_name, interval, pfx='s0', tid=0):
                 + '</tr>')
     pt_rows_html = '\n'.join(pt_row_html(i, r) for i, r in enumerate(ptd['rows']))
 
+    # ── 📞 送达电联率（2026-12-24 加，放「准时率」前面）：数据源 T-1 大网运单明细 ──
+    #    2026-12-24 晚 UI/交互重做（预览版定稿）：hero 子弹图 + 分布柱 + 可点风险卡 + chips 筛选 + 行内电联率条
+    crd = data.get('callrate') or {}
+    if crd.get('orders'):
+        _cr_rate = crd.get('rate', 0) or 0
+        _cr_cls = 'pass' if _cr_rate >= 65 else ('warn' if _cr_rate >= 55 else 'fail')
+        _cr_tag = ('✅ 已过 65% 满分线' if _cr_rate >= 65
+                   else f'⚠️ 未达 65% 满分线，差 {65 - _cr_rate:.1f} 个点')
+        _cr_delta = _cr_rate - 65
+        _cr_rows = crd.get('rows') or []
+        _cr_n = crd.get('riders', len(_cr_rows)) or 1
+        _cr_nc = crd.get('orders', 0) - crd.get('called', 0)
+        _im_txt = f'{crd.get("im_ok", 0)}/{crd.get("im_ask", 0)}' + \
+            (f'（{crd.get("im_rate", 0):.1f}%）' if crd.get('im_ask') else '')
+        # 环比（2026-12-25）：有前一天记录就显示「较 MM-DD ±x.x 点」
+        _prev_html = ''
+        _pv = crd.get('prev') or {}
+        if _pv and _pv.get('rate') is not None:
+            _dp = _cr_rate - float(_pv.get('rate') or 0)
+            _pcls = 'up' if _dp > 0 else ('down' if _dp < 0 else 'mutedc')
+            _prev_html = (f'<br>较 {str(_pv.get("date") or "")[5:]} '
+                          f'<b class="{_pcls}" style="color:{"#3DDCFF" if _dp > 0 else ("#FF4D8D" if _dp < 0 else "#9AABC4")}">'
+                          f'{"+" if _dp > 0 else ("−" if _dp < 0 else "")}{abs(_dp):.1f}</b> 个点')
+
+        def _crc(rt):
+            return 'up' if rt >= 65 else ('warnc' if rt >= 55 else 'down')
+
+        def _crf(rt):
+            return 'cr-f-ok' if rt >= 65 else ('cr-f-warn' if rt >= 55 else 'cr-f-bad')
+
+        def _imc(r):
+            # IM 及时回复色阶（2026-12-25）：≥90% 达标青 / 70–90% 琥珀 / <70% 粉
+            if not r.get('im_ask'):
+                return 'mutedc'
+            _ir = r['im_ok'] / r['im_ask'] * 100
+            return 'up' if _ir >= 90 else ('warnc' if _ir >= 70 else 'down')
+
+        _cr_rowl = []
+        for _i, r in enumerate(_cr_rows, 1):
+            _im = f'{r["im_ok"]}/{r["im_ask"]}' if r.get('im_ask') else '—'
+            _cr_rowl.append(
+                f'<tr data-rate="{r["rate"]:.1f}" data-py="{pinyin_keys(r["name"])}">'
+                f'<td class="sp-idx">{_i}</td><td>{esc(r["name"])}</td><td>{r["orders"]}</td><td>{r["called"]}</td>'
+                f'<td><span class="cr-ratecell"><span class="cr-rbar"><i class="{_crf(r["rate"])}" '
+                f'style="width:{max(0.0, min(100.0, r["rate"])):.1f}%"></i><u></u></span>'
+                f'<span class="cr-rtxt {_crc(r["rate"])}">{r["rate"]:.1f}%</span></span></td>'
+                f'<td class="{_crc(r["rate"])}">{r["gap_pt"]:+.1f}</td>'
+                f'<td class="{_imc(r)}">{_im}</td></tr>')
+        cr_rows_html = '\n'.join(_cr_rowl) or \
+            '<tr><td colspan="7" style="color:var(--ink-3);padding:10px 18px">没有骑手电联明细</td></tr>'
+
+        # 分布：<30 / 30-55 / 55-65 / ≥65
+        _bdefs = [('<30%', 0, 30), ('30–55%', 30, 55), ('55–65%', 55, 65), ('≥65%', 65, 1000)]
+        _bcol = ['linear-gradient(180deg,#FF8FB4,#FF4D8D)', 'linear-gradient(180deg,#FF8FB4,#FF4D8D)',
+                 'linear-gradient(180deg,#FFC078,#FFA53D)', 'linear-gradient(180deg,#45EDA8,#3DDCFF)']
+        _bcnt = [(lab, sum(1 for r in _cr_rows if lo <= (r.get('rate') or 0) < hi))
+                 for lab, lo, hi in _bdefs]
+        _bmax = max([n for _, n in _bcnt] + [1])
+        _dist_html = ''.join(
+            f'<div class="cr-dcol"><span class="n">{n}</span>'
+            f'<span class="bar" style="height:{max(6, round(n / _bmax * 100))}%;background:{_bcol[i]}"></span></div>'
+            for i, (lab, n) in enumerate(_bcnt))
+        _dlab_html = ''.join(
+            f'<div><b>{lab}</b>{n / _cr_n * 100:.0f}%</div>' for lab, n in _bcnt)
+        _b65 = crd.get('below65', 0) or 0
+        _b55 = crd.get('below55', 0) or 0
+        _passn = max(0, _cr_n - _b65)
+        callrate_html = f'''<div class="tabpane" data-pane="callrate" data-crfilter="all">
+  <div class="cr-top">
+    <div class="card cr-hero">
+      <div class="cr-hero-top"><span class="cr-lab">📞 站点电联率</span><span class="pill {_cr_cls}">{_cr_tag}</span></div>
+      <div class="cr-num"><b>{_cr_rate:.1f}</b><span>%</span><em>数据日期 {crd['date']}（大网运单明细 T+1）<br>距满分线 <b>{'+' if _cr_delta >= 0 else '−'}{abs(_cr_delta):.1f}</b> 个点{_prev_html}</em></div>
+      <div class="cr-bullet" role="img" aria-label="站点电联率 {_cr_rate:.1f}%，满分线 65%">
+        <div class="cr-track"><i class="cr-za"></i><i class="cr-zb"></i><i class="cr-zc"></i><i class="cr-zd"></i>
+          <i class="cr-zfill" style="width:{max(0.0, min(100.0, _cr_rate)):.1f}%"></i></div>
+        <span class="cr-tick"><em>65% 满分线</em></span>
+        <div class="cr-scale"><span class="f">0</span><span style="left:30%">30%</span><span style="left:55%">55%</span><span class="l">100%</span></div>
+      </div>
+      <div class="cr-stats">
+        <div><b class="cy">{crd.get('called', 0)}</b><span>有效电联单</span></div>
+        <div><b>{crd.get('orders', 0)}</b><span>接单量</span></div>
+        <div><b class="pk">{_cr_nc}</b><span>未电联单</span></div>
+        <div><b>{_im_txt}</b><span>IM 及时回复</span></div>
+      </div>
+    </div>
+    <div class="card cr-distcard">
+      <div class="card-hd"><span>骑手电联率分布</span><span class="sub">{_cr_n} 人，已达 65% {(_bcnt[3][1] / _cr_n * 100):.0f}%</span></div>
+      <div class="cr-dist">{_dist_html}</div>
+      <div class="cr-dlab">{_dlab_html}</div>
+      <div class="cr-risks">
+        <button class="cr-risk warn" type="button" data-crf="lt65" onclick="crChip(this)">
+          <b>{_b65}</b><span>未达 65% 线<br><em>拿不到满分，占 {_b65 / _cr_n * 100:.0f}%</em></span></button>
+        <button class="cr-risk bad" type="button" data-crf="lt55" onclick="crChip(this)">
+          <b>{_b55}</b><span>未达 55% 线<br><em>60 分线以下，占 {_b55 / _cr_n * 100:.0f}%</em></span></button>
+      </div>
+    </div>
+  </div>
+  <div class="card cr-tblcard">
+    <div class="cr-bar">
+      <div class="cr-chips">
+        <button class="cr-chip on" type="button" data-crf="all" onclick="crChip(this)">全部 {_cr_n}</button>
+        <button class="cr-chip" type="button" data-crf="lt65" onclick="crChip(this)">未达 65% 线 {_b65}</button>
+        <button class="cr-chip" type="button" data-crf="lt55" onclick="crChip(this)">未达 55% 线 {_b55}</button>
+        <button class="cr-chip" type="button" data-crf="pass" onclick="crChip(this)">≥65% {_passn}</button>
+      </div>
+      <div class="cr-tools">
+        <input class="cr-search" type="text" placeholder="搜骑手：姓名 / 首字母 zxp（/ 聚焦）" oninput="crSearch(this)" autocomplete="off">
+        <button class="cr-den" type="button" onclick="crDens(this)">紧凑</button>
+      </div>
+    </div>
+    <div class="faildet">
+      <div class="faildet-hd">📋 骑手电联率明细（{_cr_n} 人 · 按电联率从低到高）· 点表头可升/降序 ⇅ · 表头下输入框可叠加筛选</div>
+      <table data-colfilter="1">
+        <thead><tr><th>序号</th><th>骑手</th><th title="接单量（考核明细·大网运单明细）">接单</th><th title="是否有效电联单=是 的单数">有效电联</th><th title="有效电联 ÷ 接单量">电联率</th><th title="电联率 − 65（单位：百分点，负=还差多少点）">距 65% 线</th><th title="回复数 ÷ 用户咨询数，≥90% 青 / 70–90% 琥珀 / <70% 粉">IM 及时回复</th></tr></thead>
+        <tbody>
+{cr_rows_html}
+        </tbody>
+      </table>
+    </div>
+    <div class="cr-foot">
+      <span>显示 <b class="cr-shown">{_cr_n}</b> / {_cr_n} 人</span>
+      <button class="cr-link" type="button" onclick="crClear(this.closest('.tabpane'))">清除筛选</button>
+      <span class="hint">点表头排序，点上方标签或风险卡筛选</span>
+    </div>
+    <div style="padding:0 18px 14px;font-size:12px;color:var(--ink-3)">口径：电联率 = 是否有效电联单=是 的单数 ÷ 接单量（考核数据明细(新)→专送商绩效→大网运单明细，T+1，只能看昨天）；0/60/100 分线 = 30%/55%/65%，65% = 满分线；「距 65% 线」= 电联率 − 65（负数=还差多少点）；IM 及时回复 = 是否im及时回复单 ÷ 是否用户咨询单；颜色 <span class="down">粉=&lt;55%</span> <span class="warnc">琥珀=55~65%</span> <span class="up">青=≥65%</span>。搜索支持姓名 / 拼音首字母（zxp）/ 全拼。</div>
+  </div>
+  </div>
+'''
+    else:
+        callrate_html = '''<div class="tabpane" data-pane="callrate" data-crfilter="all">
+  <div class="card">
+    <div class="card-hd"><span>📞 送达电联率</span><span class="sub">大网运单明细 T+1</span></div>
+    <div style="padding:14px 18px;color:var(--ink-3)">电联率数据还没取到（大网运单明细接口限流/异常时下一轮会自动重试）。</div>
+  </div>
+  </div>
+'''
+
     # ⭐ 服务质量KPI 面板（10月晚复盘口径：4指标得分 + 加权总分÷0.85=100分制 + 星级）
     def _sc(score):
         return 'up' if score >= 90 else ('warnc' if score >= 60 else 'down')
@@ -2756,9 +3136,9 @@ def render_html(data, team_name, interval, pfx='s0', tid=0):
         star_html = f'<span style="color:{esc(svc["star_cls"])};font-size:22px;letter-spacing:2px">{star_txt}</span>'
         svc_html = f'''<div class="tabpane" data-pane="service">
   <div class="card">
-    <div class="card-hd" style="background:linear-gradient(135deg,#722ed1,#b37feb);color:#fff;border-radius:10px 10px 0 0">
+    <div class="card-hd">
       <span>⭐ 服务质量KPI · {esc(svc['scenario'])}</span>
-      <span class="sub" style="color:#f3e8ff">满分100（Σ得分×权重÷0.85，晚复盘同式）· 权重：T8准时30% / 不满意20% / 物流妥投20% / 复合超时15% · 目标为60分线（随周中/周末×天气动态）</span>
+      <span class="sub">满分100（Σ得分×权重÷0.85，晚复盘同式）· 权重：T8准时30% / 不满意20% / 物流妥投20% / 复合超时15% · 目标为60分线（随周中/周末×天气动态）</span>
     </div>
     <div class="sumline">
       <div class="sumitem"><div class="v" class="{_sc(svc['t8_score'])}">{svc['t8_score']:.1f}</div>
@@ -2772,15 +3152,15 @@ def render_html(data, team_name, interval, pfx='s0', tid=0):
     </div>
     <div class="aggr" style="display:flex;align-items:center;gap:14px;flex-wrap:wrap">
       <div>⭐ 服务质量总得分：<b class="{total_cls}" style="font-size:22px">{svc['total']:.1f}</b> / 100 {star_html}</div>
-      <div style="font-size:12px;color:#718096">有效完成单 {svc['valid_orders']}（表C6）· 物流责份数 {svc['logistics_fail']}＝取消{svc.get('cancel', 0)}+提前点×2({svc['early']})+虚假报备{svc.get('fake_prep', 0)}+高笔单{svc.get('high_log', 0)} · 高笔单非准时 {svc.get('high_late', 0)} · 复合超时口径：8分钟内不计/8-15分按实/15-30分×1.5/超30分×4封顶</div>
+      <div style="font-size:12px;color:var(--ink-3)">有效完成单 {svc['valid_orders']}（表C6）· 物流责份数 {svc['logistics_fail']}＝取消{svc.get('cancel', 0)}+提前点×2({svc['early']})+虚假报备{svc.get('fake_prep', 0)}+高笔单{svc.get('high_log', 0)} · 高笔单非准时 {svc.get('high_late', 0)} · 复合超时口径：8分钟内不计/8-15分按实/15-30分×1.5/超30分×4封顶</div>
     </div>
     {_budget_html(svc)}
-    <div style="padding:8px 18px;font-size:12px;color:#718096">得分 = 指标值在三档目标（0分线/60分线/100分线）间线性插值，恶天自动放宽目标 · 星级：&gt;78=3星 / ≥65=2星 / 其余1星</div>
+    <div style="padding:8px 18px;font-size:12px;color:var(--ink-3)">得分 = 指标值在三档目标（0分线/60分线/100分线）间线性插值，恶天自动放宽目标 · 星级：&gt;78=3星 / ≥65=2星 / 其余1星</div>
   </div>
   </div>'''
     else:
         svc_html = ('<div class="tabpane" data-pane="service"><div class="card">'
-                    '<div style="padding:22px 18px;text-align:center;color:#888">'
+                    '<div style="padding:22px 18px;text-align:center;color:var(--ink-3)">'
                     '⭐ 服务质量KPI 数据加载中…（运单/违规数据未就绪）</div></div></div>')
 
     # 🔶 橙色风暴抽检面板（装备抽检不通过明细）
@@ -2795,22 +3175,22 @@ def render_html(data, team_name, interval, pfx='s0', tid=0):
     </div>
     <div class="sumline">
       <div class="sumitem"><div class="v">{qc.get('all', 0)}</div><div class="k">当天抽检记录</div></div>
-      <div class="sumitem"><div class="v" style="color:#fa541c">{len(qc_fails)}</div><div class="k">装备抽检不通过</div></div>
-      <div class="sumitem"><div class="v" style="color:#722ed1">{len(qc_fails)}</div><div class="k">已剔除无效达成</div></div>
+      <div class="sumitem"><div class="v" style="color:var(--qc)">{len(qc_fails)}</div><div class="k">装备抽检不通过</div></div>
+      <div class="sumitem"><div class="v" style="color:var(--svc)">{len(qc_fails)}</div><div class="k">已剔除无效达成</div></div>
     </div>
     {('<table><thead><tr><th>#</th><th>骑手</th><th>骑手ID</th><th>抽检类型</th><th>抽检状态</th><th>抽检日期</th><th>申诉状态</th></tr></thead><tbody>'
-      + ''.join(f'<tr><td>{i + 1}</td><td><b>{esc(f["kname"])}</b></td><td style="color:#718096">{esc(f["kid"])}</td>'
-                f'<td>{esc(f["type"])}</td><td style="color:#fa541c;font-weight:700">{esc(f["status"])}</td>'
+      + ''.join(f'<tr><td>{i + 1}</td><td><b>{esc(f["kname"])}</b></td><td style="color:var(--ink-3)">{esc(f["kid"])}</td>'
+                f'<td>{esc(f["type"])}</td><td style="color:var(--qc);font-weight:700">{esc(f["status"])}</td>'
                 f'<td>{esc(f["date"])}</td>'
                 f'<td class="{"down" if "未申诉" in f.get("appeal", "") else "mutedc"}">{esc(f.get("appeal") or "--")}</td></tr>'
                 for i, f in enumerate(qc_fails)) + '</tbody></table>')
-     if qc_fails else '<div style="padding:18px;text-align:center;color:#718096">✅ 当天无装备抽检不通过记录</div>'}
-    <div style="padding:8px 18px;font-size:12px;color:#fa541c">※ 装备抽检不通过且达标（标1及以上）的骑手，考核中作为无效达成剔除</div>
+     if qc_fails else '<div style="padding:18px;text-align:center;color:var(--ink-3)">✅ 当天无装备抽检不通过记录</div>'}
+    <div style="padding:8px 18px;font-size:12px;color:var(--qc)">※ 装备抽检不通过且达标（标1及以上）的骑手，考核中作为无效达成剔除</div>
   </div>
   </div>'''
     else:
         qc_html = ('<div class="tabpane" data-pane="qc"><div class="card">'
-                   '<div style="padding:22px 18px;text-align:center;color:#888">🔶 橙色风暴抽检 数据加载中…</div></div></div>')
+                   '<div style="padding:22px 18px;text-align:center;color:var(--ink-3)">🔶 橙色风暴抽检 数据加载中…</div></div></div>')
 
     # 📋 不满意单明细面板（服务质量KPI 不满意率下钻）
     ap_rows = data.get('appeal_details') or []
@@ -2826,9 +3206,9 @@ def render_html(data, team_name, interval, pfx='s0', tid=0):
       <span class="sub" style="color:#fff1f0">KPI口径：餐货损(索赔)×1、投诉×5、差评×5 · 待申诉且剩余&lt;5小时标红置顶</span>
     </div>
     <div class="sumline">
-      <div class="sumitem"><div class="v" style="color:#f5222d">{len(ap_rows)}</div><div class="k">明细单数</div></div>
+      <div class="sumitem"><div class="v" style="color:var(--appeal)">{len(ap_rows)}</div><div class="k">明细单数</div></div>
       <div class="sumitem"><div class="v" style="color:#e67e22">{claim_n}</div><div class="k">索赔(餐货损)×1</div></div>
-      <div class="sumitem"><div class="v" style="color:#722ed1">{comp_n}</div><div class="k">投诉×5</div></div>
+      <div class="sumitem"><div class="v" style="color:var(--svc)">{comp_n}</div><div class="k">投诉×5</div></div>
       <div class="sumitem"><div class="v" style="color:#eb2f96">{bad_n}</div><div class="k">差评×5</div></div>
       <div class="sumitem"><div class="v" style="color:#1890ff">{fold}</div><div class="k">折算不满意单</div></div>
     </div>
@@ -2842,12 +3222,12 @@ def render_html(data, team_name, interval, pfx='s0', tid=0):
                f'<td>{"×1" if r.get("category") == "餐货损" else "×5"}</td></tr>'
                for i, r in enumerate(ap_rows))}
       </tbody></table></div>
-    <div style="padding:8px 18px;font-size:12px;color:#718096">已过滤欺诈/逆向单与剔除商户 · 数据源=当日违规明细（与服务质量KPI 同源）</div>
+    <div style="padding:8px 18px;font-size:12px;color:var(--ink-3)">已过滤欺诈/逆向单与剔除商户 · 数据源=当日违规明细（与服务质量KPI 同源）</div>
   </div>
   </div>'''
     else:
         appeal_html = ('<div class="tabpane" data-pane="appeal"><div class="card">'
-                       '<div style="padding:22px 18px;text-align:center;color:#888">'
+                       '<div style="padding:22px 18px;text-align:center;color:var(--ink-3)">'
                        '✅ 当天无不满意单明细（餐货损/投诉/差评 均为0）</div></div></div>')
 
     # 🔎 订单识别（2026-09-03 加入；识别三种特殊配送标品，数据=运单数据(新)生成时间维度）
@@ -2855,14 +3235,14 @@ def render_html(data, team_name, interval, pfx='s0', tid=0):
     sp_prod_labels = {'蜂鸟商家-众包': '众包', '全城送': '全城送', '开放平台-快送-一档': '开放平台快送'}
     if sp is None:
         sp_html = ('<div class="tabpane" data-pane="special"><div class="card">'
-                   '<div style="padding:22px 18px;text-align:center;color:#888">'
+                   '<div style="padding:22px 18px;text-align:center;color:var(--ink-3)">'
                    '🔎 订单识别 数据加载中…（运单生成时间维度导出任务未就绪，下一轮刷新自动获取）</div></div></div>')
     elif not sp:
         sp_html = ('<div class="tabpane" data-pane="special"><div class="card">'
                    '<div class="card-hd" style="background:linear-gradient(135deg,#0D9488,#3DDCFF);color:#fff;border-radius:10px 10px 0 0">'
                    '<span>🔎 订单识别 · 当天特殊标品单</span>'
                    '<span class="sub" style="color:#e6fffa">识别：蜂鸟商家-众包 / 全城送 / 开放平台-快送-一档 · 数据源=运单数据(新)·运单生成时间</span></div>'
-                   '<div style="padding:22px 18px;text-align:center;color:#888">'
+                   '<div style="padding:22px 18px;text-align:center;color:var(--ink-3)">'
                    '✅ 当天暂无这三种特殊标品订单</div></div></div>')
     else:
         # 2026-11-24 用户要求：订单来源=饿了么主站 的单不显示（只列开放平台等非主站单）
@@ -2885,13 +3265,13 @@ def render_html(data, team_name, interval, pfx='s0', tid=0):
 
         def _tk_cell(r):
             st = r.get('track_state') or 'unk'
-            mark = '<span style="color:#94a3b8;font-size:12px"> ·判</span>' if r.get('track_judged') else ''
+            mark = '<span style="color:var(--ink-3);font-size:12px"> ·判</span>' if r.get('track_judged') else ''
             return _tk_pill.get(st, _tk_pill['unk']) + mark
 
         sp_trs = ''.join(
             (lambda st: '<tr' + (' class="row-inway"' if st in _inway else '') + '>'
              f'<td><b>{esc(r.get("knight") or "-")}</b></td>'
-             f'<td style="white-space:nowrap;font-size:12px;color:#64748b">{esc(r.get("tracking") or "-")}</td>'
+             f'<td style="white-space:nowrap;font-size:12px;color:var(--muted)">{esc(r.get("tracking") or "-")}</td>'
              f'<td>{esc(r.get("merchant") or "-")}</td>'
              f'<td style="white-space:nowrap">{esc(r.get("serial") or "-")}</td>'
              f'<td>{esc(r.get("otype") or "-")}</td>'
@@ -2913,10 +3293,10 @@ def render_html(data, team_name, interval, pfx='s0', tid=0):
       <span class="sub" style="color:#e6fffa">识别：蜂鸟商家-众包 / 全城送 / 开放平台-快送-一档 · 数据源=运单数据(新)·运单生成时间</span>
     </div>
     <div class="sumline">
-      <div class="sumitem"><div class="v" style="color:#0D9488">{len(sp_show)}</div><div class="k">识别单总数</div></div>
-      <div class="sumitem"><div class="v" style="color:#0D9488">{cnt.get("蜂鸟商家-众包", 0)}</div><div class="k">蜂鸟商家-众包</div></div>
-      <div class="sumitem"><div class="v" style="color:#0D9488">{cnt.get("全城送", 0)}</div><div class="k">全城送</div></div>
-      <div class="sumitem"><div class="v" style="color:#0D9488">{cnt.get("开放平台-快送-一档", 0)}</div><div class="k">开放平台-快送-一档</div></div>
+      <div class="sumitem"><div class="v" style="color:var(--ok)">{len(sp_show)}</div><div class="k">识别单总数</div></div>
+      <div class="sumitem"><div class="v" style="color:var(--ok)">{cnt.get("蜂鸟商家-众包", 0)}</div><div class="k">蜂鸟商家-众包</div></div>
+      <div class="sumitem"><div class="v" style="color:var(--ok)">{cnt.get("全城送", 0)}</div><div class="k">全城送</div></div>
+      <div class="sumitem"><div class="v" style="color:var(--ok)">{cnt.get("开放平台-快送-一档", 0)}</div><div class="k">开放平台-快送-一档</div></div>
       <div class="sumitem"><div class="v" style="color:#D97706">{inway_n}</div><div class="k">在途（待到店/待取餐/待送达）</div></div>
       <div class="sumitem"><div class="v" style="color:#0F766E">{_tk_hit}</div><div class="k">大网运单明细·可查</div></div>
       <div class="sumitem"><div class="v" style="color:#BE123C">{_tk_miss}</div><div class="k">大网运单明细·不在</div></div>
@@ -2926,8 +3306,8 @@ def render_html(data, team_name, interval, pfx='s0', tid=0):
       <tbody>
       {sp_trs}
       </tbody></table></div>
-    <div style="padding:8px 18px;font-size:12px;color:#718096">口径：配送标品 ∈ 三种特殊标品（与考核剔除口径一致）· <span style="color:#0D9488">在途单（待到店/待取餐/待送达）置顶高亮</span>，终态沉底 · 数据 2 分钟缓存 · <b>订单来源=饿了么主站 的单不显示</b>（当天 {_hid_n} 单）<br>
-      <b>大网明细</b>＝该单在「KPI管理→考核数据明细(新)→专送商绩效→大网运单明细」里能否用运单号搜到。<span style="color:#94a3b8">·判</span>＝大网明细 T+1 归档（当天恒为「暂无数据」），按订单来源判定：饿了么主站＝大网考核单可查，开放平台（众包/淘宝闪购/京东/抖音）＝不入表。2026-11-21 实测 21 单核对：主站 10/10 可查、开放平台 11/11 不在。</div>
+    <div style="padding:8px 18px;font-size:12px;color:var(--ink-3)">口径：配送标品 ∈ 三种特殊标品（与考核剔除口径一致）· <span style="color:var(--ok)">在途单（待到店/待取餐/待送达）置顶高亮</span>，终态沉底 · 数据 2 分钟缓存 · <b>订单来源=饿了么主站 的单不显示</b>（当天 {_hid_n} 单）<br>
+      <b>大网明细</b>＝该单在「KPI管理→考核数据明细(新)→专送商绩效→大网运单明细」里能否用运单号搜到。<span style="color:var(--ink-3)">·判</span>＝大网明细 T+1 归档（当天恒为「暂无数据」），按订单来源判定：饿了么主站＝大网考核单可查，开放平台（众包/淘宝闪购/京东/抖音）＝不入表。2026-11-21 实测 21 单核对：主站 10/10 可查、开放平台 11/11 不在。</div>
   </div>
   </div>'''
 
@@ -2989,10 +3369,11 @@ def render_html(data, team_name, interval, pfx='s0', tid=0):
 
   <div class="tabs">
     <button class="tab active" data-tab="day">📊 全天达成</button>
-    {('<button class="tab" data-tab="spike">⚡ 尖峰天贡献</button>') if _peak else ''}
-    <button class="tab" data-tab="special">🔎 订单识别</button>
+    <button class="tab" data-tab="spike"{'' if _peak else ' hidden'}>⚡ 尖峰天贡献</button>
     <button class="tab" data-tab="shift">⏱ 时段达成</button>
     <button class="tab" data-tab="level">🏅 档位达成</button>
+    <button class="tab" data-tab="special">🔎 订单识别</button>
+    <button class="tab" data-tab="callrate">📞 电联率</button>
     <button class="tab" data-tab="punctual">🕐 准时率</button>
     <button class="tab qc-tab" data-tab="qc">🔶 橙色风暴抽检</button>
     <button class="tab appeal-tab" data-tab="appeal">📋 不满意单明细</button>
@@ -3001,33 +3382,12 @@ def render_html(data, team_name, interval, pfx='s0', tid=0):
 
   <div class="tabpane active" data-pane="day">
   <div class="card">
-    <div class="card-hd"><span>📊 全天达成</span><span class="sub">基准 {BH}h/{BO}单 · 出勤率≥{SCALE*100:.0f}% 为达标</span></div>
-    <div class="verdict {rate_cls}">
-      <div class="v-main">出勤率 {su['rate']:.1f}%<span class="v-tag">{f'✅ 出勤达标（≥{SCALE*100:.0f}%）' if su['rate'] >= SCALE * 100 else '⚠️ 出勤率不足' if su['rate'] >= 70 else '❌ 出勤未达标'}</span></div>
-      <div class="v-sub">应排 {st_data.get('fee', {}).get('sched', 0)} 人 / 实排 {st_data.get('fee', {}).get('sched_actual', 0)} 人 · 达标 {su['passed']}/{st_data.get('fee', {}).get('sched', 0)} 人 · 达成率 {st_data.get('fee', {}).get('rate', 0):.1f}% · 加权出勤率 {st_data.get('fee', {}).get('aggr', 0):.1f}% · 计费 {st_data.get('fee', {}).get('billed', 0)} 人</div>
-    </div>
-    <div class="gapbar">
-      <div class="gapcard"><div class="v info">{su['site_total']}</div><div class="k">站点人数</div></div>
-      <div class="gapcard"><div class="v">{su['scheduled']}</div><div class="k">当天排班人数</div></div>
-      <div class="gapcard"><div class="v">{su['sched_target']}<span class="gapn {'up' if su['sched_target'] - su['active'] <= 0 else 'down'}">缺口 {max(0, su['sched_target'] - su['active'])}</span></div><div class="k">应排人数</div></div>
-      <div class="gapcard"><div class="v up">{su['active']}</div><div class="k">活跃人数</div></div>
-    </div>
-    <div class="kpirow">
-      <div class="kpicard"><div class="v">{st_data.get('kpi', {}).get('percap', 0):.2f}</div><div class="k">人效（单/人）</div></div>
-      <div class="kpicard"><div class="v">{st_data.get('kpi', {}).get('d18', '-')}<span class="sub2">({st_data.get('kpi', {}).get('d18_pct', 0):.1f}%)</span></div><div class="k">{BH}h{BO}单人数</div></div>
-      <div class="kpicard"><div class="v" class="{'up' if st_data.get('kpi', {}).get('b2b5_pct', 0) > 70 else 'warnc' if st_data.get('kpi', {}).get('b2b5_pct', 0) >= 30 else 'down'}">{st_data.get('kpi', {}).get('b2b5_pct', 0):.1f}%</div><div class="k">标2-5占比（{st_data.get('kpi', {}).get('b2b5', 0)}人）</div></div>
-      <div class="kpicard"><div class="v">{st_data.get('kpi', {}).get('net_orders', '-')}</div><div class="k">全天完成单（剔改派）</div></div>
-      <div class="kpicard"><div class="v" class="down">{st_data.get('kpi', {}).get('transfer_riders', '-')}</div><div class="k">改派影响人数</div></div>
-    </div>
-    <div class="feebar">
-      <span>💰 基础服务费：应排 <b>{st_data.get('fee', {}).get('sched', 0)}</b>｜门槛 <b>{st_data.get('fee', {}).get('threshold', 0)}</b>（{st_data.get('fee', {}).get('th_label', '95%')}）｜封顶 <b>{st_data.get('fee', {}).get('cap', 0)}</b>｜达标 <b>{st_data.get('fee', {}).get('passed', 0)}</b>｜达成率 <b class="{'up' if st_data.get('fee', {}).get('rate', 0) >= SCALE * 100 else 'down'}">{st_data.get('fee', {}).get('rate', 0):.1f}%</b>｜加权出勤率 <b class="{'up' if st_data.get('fee', {}).get('aggr', 0) >= PERIOD * 100 else '#B91C1C'}">{st_data.get('fee', {}).get('aggr', 0):.1f}%</b>（12月起仅参考）｜时段加分 <b class="up">{st_data.get('fee', {}).get('bonus_locked', 0):.1f}</b>/{st_data.get('fee', {}).get('bonus_full', 12):g}分{bonus_suffix(st_data.get('fee', {}), sep=' / ')}｜计费 <b>{st_data.get('fee', {}).get('billed', 0)}</b>人｜高峰达成率 <b class="{'up' if ss.get('peak_rate', 0) >= 95 else 'down'}">{ss.get('peak_rate', 0):.1f}%</b>（门槛95%）｜<span class="pill {st_data.get('fee', {}).get('settle_cls', '')}">{st_data.get('fee', {}).get('settle', '')}</span></span>
-    </div>
-    <div class="scene-line">{esc(su['scene'])}</div>
-    <div class="jf-line jf-{su['jf_cls']}">{esc(su['jf'])}</div>
-    <div class="tf-line">📋 改派扣减合计：{su['transfer_total']}单</div>
+    <div class="card-hd"><span>📊 全天达成</span><span class="sub">基准 {BH}h/{BO}单 · 达成率≥{SCALE*100:.0f}% 为达标</span></div>
+    <!-- 2026-12-21 用户定：全天达成页只留未达标骑手明细，出勤率横幅/四卡/五卡/服务费行/场景·扣分·改派行都不显示 -->
+
     <div class="faildet">
-      <div class="faildet-hd">📋 未达标骑手明细（{len(st_data.get('fail_rows', []))} 人）· 点表头可升/降序 ⇅</div>
-      <table>
+      <div class="faildet-hd">📋 未达标骑手明细（{len(st_data.get('fail_rows', []))} 人）· 点表头可升/降序 ⇅ · 表头下输入框可叠加筛选</div>
+      <table data-colfilter="1">
         <thead><tr><th>姓名</th><th>状态</th><th>配送中</th><th>剔除后完单</th><th>在线时长</th><th>差单量</th><th>差时长</th><th>最后班次</th></tr></thead>
         <tbody>
 {st_fail_html}
@@ -3037,7 +3397,7 @@ def render_html(data, team_name, interval, pfx='s0', tid=0):
   </div>
   </div>
 
-{(spike_html if _peak else '')}
+{spike_html}
 
   {sp_html}
 
@@ -3076,16 +3436,18 @@ def render_html(data, team_name, interval, pfx='s0', tid=0):
       <button class="fbtn" data-group="shift" data-val="夜宵1">夜宵1</button>
       <button class="fbtn" data-group="shift" data-val="夜宵2">夜宵2</button>
     </div>
-    <div style="padding:2px 18px 8px;font-size:12px;color:#718096">图例：<span class="up">绿=差1-2单冲刺</span> · <span class="warnc">黄=差3-5单有机会</span> · <span class="down">红=基本未达成</span> · <span class="down">红名</span>=有改派/无效单</div>
+    <div style="padding:2px 18px 8px;font-size:12px;color:var(--ink-3)">图例：<span class="up">绿=差1-2单冲刺</span> · <span class="warnc">黄=差3-5单有机会</span> · <span class="down">红=基本未达成</span> · <span class="down">红名</span>=有改派/无效单</div>
     <table>
       <thead><tr><th>姓名</th><th>状态</th><th>档位</th><th>有效时长</th><th>全天完单</th><th>配送中</th><th>晋升档位</th><th>差单</th><th>晋升标准</th><th>最后班次</th></tr></thead>
       <tbody>
 {lv_rows}
       </tbody>
     </table>
-    <div style="padding:8px 18px;font-size:12px;color:#718096">全天完单=考核口径（已扣改派/无效）· <span class="down">红名</span>=有改派/无效单 · 差单 <span class="up">绿=差1-2单冲刺</span> <span class="warnc">黄=差3-5单</span> <span class="down">红=基本未达成</span> · 晋升档位：<span class="lvn-1">标1</span> <span class="lvn-2">标2</span> <span class="lvn-3">标3</span> <span class="lvn-4">标4</span> <span class="lvn-5">标5</span>（颜色=晋升目标档位）</div>
+    <div style="padding:8px 18px;font-size:12px;color:var(--ink-3)">全天完单=考核口径（已扣改派/无效）· <span class="down">红名</span>=有改派/无效单 · 差单 <span class="up">绿=差1-2单冲刺</span> <span class="warnc">黄=差3-5单</span> <span class="down">红=基本未达成</span> · 晋升档位：<span class="lvn-1">标1</span> <span class="lvn-2">标2</span> <span class="lvn-3">标3</span> <span class="lvn-4">标4</span> <span class="lvn-5">标5</span>（颜色=晋升目标档位）</div>
   </div>
   </div>
+
+  {callrate_html}
 
   <div class="tabpane" data-pane="punctual">
   <div class="card">
@@ -3102,7 +3464,7 @@ def render_html(data, team_name, interval, pfx='s0', tid=0):
 {pt_rows_html}
       </tbody>
     </table>
-    <div style="padding:8px 18px;font-size:12px;color:#718096">准时率 <span class="up">绿=≥98%</span> <span class="warnc">黄=90-98%</span> <span class="down">红=&lt;90%</span> · 数据与 T-1 超时分析同口径</div>
+    <div style="padding:8px 18px;font-size:12px;color:var(--ink-3)">准时率 <span class="up">绿=≥98%</span> <span class="warnc">黄=90-98%</span> <span class="down">红=&lt;90%</span> · 数据与 T-1 超时分析同口径</div>
   </div>
   </div>
 
@@ -3157,7 +3519,7 @@ background:#eef2f7;font-family:"PingFang SC","Microsoft YaHei",-apple-system,san
 .card{{width:min(360px,90vw);background:#fff;border-radius:16px;padding:30px 26px;
 box-shadow:0 10px 30px rgba(15,23,42,.12)}}
 h1{{font-size:19px;font-weight:700;margin-bottom:6px}}
-p{{font-size:13px;color:#64748b;margin-bottom:20px}}
+p{{font-size:13px;color:var(--muted);margin-bottom:20px}}
 input{{width:100%;padding:13px 14px;font-size:16px;border:1px solid #cbd5e1;border-radius:10px;outline:none}}
 input:focus{{border-color:#2563eb;box-shadow:0 0 0 3px rgba(37,99,235,.15)}}
 button{{width:100%;margin-top:14px;padding:13px;font-size:16px;font-weight:600;color:#fff;
@@ -3563,7 +3925,7 @@ button:active{{background:#1d4ed8}}
 
         def _share_deny(self, code=403, msg='链接已失效'):
             body = (f'<!DOCTYPE html><meta charset="utf-8"><div style="font:15px/1.7 '
-                    f'-apple-system,\'PingFang SC\',sans-serif;color:#64748b;padding:60px;'
+                    f'-apple-system,\'PingFang SC\',sans-serif;color:var(--muted);padding:60px;'
                     f'text-align:center">{msg}</div>').encode('utf-8')
             self.send_response(code)
             self.send_header('Content-Type', 'text/html; charset=utf-8')
@@ -3686,6 +4048,27 @@ button:active{{background:#1d4ed8}}
                 self.send_header('Content-Length', '0')
                 self.end_headers()
                 return
+            # 2026-12-25 静态文件 gzip：index.html 322KB → 约 28KB（一屏 60s 轮询一次，
+            # 手机/公网隧道看差一个量级）。只压文本类；客户端不带 Accept-Encoding 照旧走原路。
+            if path.endswith(('.html', '.htm', '.js', '.css', '.json')) and \
+                    'gzip' in (self.headers.get('Accept-Encoding') or ''):
+                try:
+                    import gzip as _gz
+                    import mimetypes as _mt
+                    _f = Path(self.directory) / path.lstrip('/')
+                    if _f.is_file() and _f.stat().st_size > 2048 and '..' not in path:
+                        _raw = _f.read_bytes()
+                        _z = _gz.compress(_raw, 6)
+                        if len(_z) < len(_raw):
+                            self.send_response(200)
+                            self.send_header('Content-Type', _mt.guess_type(str(_f))[0] or 'application/octet-stream')
+                            self.send_header('Content-Encoding', 'gzip')
+                            self.send_header('Content-Length', str(len(_z)))
+                            self.end_headers()
+                            self.wfile.write(_z)
+                            return
+                except Exception:
+                    pass
             return super().do_GET()
         def do_POST(self):
             path = self.path.split('?')[0]
@@ -3932,11 +4315,13 @@ var savedTab = 'day';
 try { savedTab = localStorage.getItem('board_tab') || 'day'; } catch(e) {}
 document.querySelectorAll('.site-block').forEach(function(block) {
   /* 非尖峰天不渲染尖峰页 → 上次存的是 spike 时兜底回 day，避免整块空白 */
-  var st = block.querySelector('.tabpane[data-pane="' + savedTab + '"]') ? savedTab : 'day';
+  var tb = block.querySelector('.tab[data-tab="' + savedTab + '"]');
+  var st = (tb && !tb.hidden) ? savedTab : 'day';
   block.querySelectorAll('.tab').forEach(function(x) { x.classList.toggle('active', x.dataset.tab === st); });
   block.querySelectorAll('.tabpane').forEach(function(p) { p.classList.toggle('active', p.dataset.pane === st); });
 });
 paintSites();
+try { crInitAll(); } catch (e) { console.warn('电联率筛选初始化失败：', e); }
 // 时段明细弹窗（点击时段名打开；detail 内容保留在页内作为数据源）
 function openShiftModal(idx, block) {
   var det = block ? block.querySelector('.shift-detail[data-shift="' + idx + '"]') : null;
@@ -3958,7 +4343,7 @@ function openRiderModal(period, type, block) {
   var title = (type === 'nosh' ? '排班未出勤' : '出勤不达标') + ' · ' + period;
   var html;
   if (!rows || !rows.length) {
-    html = '<div style="padding:20px;color:#718096">✅ 该时段无' + title.split(' · ')[0] + '骑手</div>';
+    html = '<div style="padding:20px;color:var(--ink-3)">✅ 该时段无' + title.split(' · ')[0] + '骑手</div>';
   } else {
     html = '<table><thead><tr>' + (type === 'nosh' ? '<th>骑手</th><th>配送中单量</th>' : '<th>骑手</th><th>在线时长</th><th>要求在线</th><th>完单</th><th>要求完单</th><th>差距</th>') + '</tr></thead><tbody>';
     rows.forEach(function(r) {
@@ -4091,7 +4476,7 @@ function saveUI() {
     var sorts = [];
     b.querySelectorAll('table:not(.pvtable)').forEach(function(tbl) {
       var cur = {th: -1, dir: 1};
-      tbl.querySelectorAll('thead th').forEach(function(x, xi) {
+      tbl.querySelectorAll('thead tr:first-child th').forEach(function(x, xi) {
         if (x.dataset.dir) { cur.th = xi; cur.dir = (x.dataset.dir === 'asc') ? 1 : -1; }
       });
       sorts.push(cur);
@@ -4121,6 +4506,7 @@ function restoreUI(st) {
   });
   paintSites();
   try { mobileTables(); } catch (e) { console.warn('手机端卡片化失败：', e); }
+  try { crInitAll(); } catch (e) { console.warn('电联率筛选恢复失败：', e); }
 }
 function fetchLatest(manual) {
   return fetch(location.pathname + '?t=' + Date.now(), {cache: 'no-store', credentials: 'include'})
@@ -4156,13 +4542,16 @@ function fetchLatest(manual) {
       // 2026-12-08：刷新成功 ≠ 数据变新。夜间静默/上游没更新时拿回的还是同一份，
       // 以前照样弹「✓ 已刷新」= 谎报（用户以为数据在走）。现在比对「数据时间」再说话。
       var _newDt = ((document.querySelector('[data-dt]') || {}).dataset || {}).dt || '';
-      if (_oldDt && _newDt && _oldDt === _newDt) {
+      // 2026-12-25：拿到同一份（后端 60s 一拍，前端正好踩在它前面）→ 15 秒后再问一次，
+      // 把「数据生成→页面看到」的滞后从最多 60s 压到 ~15s。
+      var _sameDt = !!(_oldDt && _newDt && _oldDt === _newDt);
+      if (_sameDt) {
         showFeedback('无新数据（数据时间仍为 ' + _newDt.slice(11, 16) + '）');
       } else {
         showFeedback((manual ? '✓ 已刷新 ' : '✓ 已更新 ') + nowTs());
       }
       try { updateFreshness(); } catch (e) {}
-      countdown = CD_SEC;
+      countdown = _sameDt ? 15 : CD_SEC;
       return true;
     })
     .catch(function() {
@@ -4202,7 +4591,7 @@ function searchShift(inp) {
         empty = document.createElement('tr');
         empty.className = 'empty-row';
         var colspan = tb.querySelector('tr') ? tb.querySelector('tr').children.length : 8;
-        empty.innerHTML = '<td colspan="' + colspan + '" style="padding:16px;color:#718096">🔍 无匹配骑手</td>';
+        empty.innerHTML = '<td colspan="' + colspan + '" style="padding:16px;color:var(--ink-3)">🔍 无匹配骑手</td>';
         tb.appendChild(empty);
       }
     } else if (empty) {
@@ -4211,37 +4600,333 @@ function searchShift(inp) {
   });
 }
 // ── 尖峰天贡献明细：搜索（姓名/状态/班次/差单量，输入即过滤）──
-function searchSpike(inp) {
-  var card = inp.closest('.card');
-  if (!card) return;
-  var kw = inp.value.trim().toLowerCase();
-  var tb = card.querySelector('.faildet table tbody');
-  if (!tb) return;
-  var shown = 0;
-  tb.querySelectorAll('tr').forEach(function(tr) {
+// ── 表头多条件筛选（2026-12-22 用户要）：data-colfilter="1" 的表在表头下多一行输入，多条件 AND 叠加 ──
+// 状态/最后班次=下拉（自动取列内出现过的值）；文本列=包含；数值列支持 >=10 / <=5 / >0 / =0 / !=0 / 5-10（时长支持「≥1小时」「≤30分钟」）
+// ⚠️ localStorage 键写字面量 'board_colfilters'（别用变量：页面初始化早于变量赋值会静默失效，同 board_sorts 的坑）
+function colfState() { try { return JSON.parse(localStorage.getItem('board_colfilters') || '{}') || {}; } catch (e) { return {}; } }
+function colfSave(o) { try { localStorage.setItem('board_colfilters', JSON.stringify(o)); } catch (e) {} }
+function colfToMin(v) {
+  var m = String(v).match(/(\\d+)\\s*小时(?:\\s*(\\d+)\\s*分钟)?/);
+  if (m) return parseInt(m[1], 10) * 60 + parseInt(m[2] || '0', 10);
+  m = String(v).match(/^(\\d+)\\s*分钟$/);
+  if (m) return parseInt(m[1], 10);
+  return null;
+}
+function colfVal(txt) {
+  txt = (txt || '').trim();
+  if (!txt || txt === '—') return NaN;
+  var mins = colfToMin(txt);
+  if (mins !== null) return mins;
+  var n = parseFloat(txt.replace(/[^0-9.\\-]/g, ''));
+  return isNaN(n) ? NaN : n;
+}
+function colfMatch(txt, cond) {
+  cond = String(cond || '').trim();
+  if (!cond) return true;
+  txt = String(txt || '').trim();
+  var m = cond.match(/^(>=|<=|!=|>|<|=)\\s*(.+)$/);
+  if (m) {
+    var op = m[1], rhsRaw = m[2].trim();
+    var rm = colfToMin(rhsRaw);
+    var rhs = rm !== null ? rm : parseFloat(rhsRaw.replace(/[^0-9.\\-]/g, ''));
+    var lhs = colfVal(txt);
+    if (!isNaN(rhs) && !isNaN(lhs)) {
+      if (op === '>=') return lhs >= rhs;
+      if (op === '<=') return lhs <= rhs;
+      if (op === '>') return lhs > rhs;
+      if (op === '<') return lhs < rhs;
+      if (op === '=') return lhs === rhs;
+      if (op === '!=') return lhs !== rhs;
+    }
+    if (op === '=') return txt.toLowerCase().indexOf(rhsRaw.toLowerCase()) >= 0;
+    if (op === '!=') return txt.toLowerCase().indexOf(rhsRaw.toLowerCase()) < 0;
+    return true;
+  }
+  var rg = cond.match(/^(\\d+(?:\\.\\d+)?)\\s*[-~]\\s*(\\d+(?:\\.\\d+)?)$/);
+  if (rg) { var v = colfVal(txt); return !isNaN(v) && v >= parseFloat(rg[1]) && v <= parseFloat(rg[2]); }
+  return txt.toLowerCase().indexOf(cond.toLowerCase()) >= 0;
+}
+function applyColFilter(table) {
+  if (!table) return;
+  var _crPane = table.closest('.tabpane[data-pane="callrate"]');
+  if (_crPane) { crApply(_crPane); return; }
+  var headRow = table.querySelector('thead tr:first-child');
+  var tbody = table.querySelector('tbody');
+  if (!headRow || !tbody) return;
+  var ths = [].slice.call(headRow.querySelectorAll('th'));
+  var st = colfState()[tableKey(table)] || {};
+  var kw = (table.dataset.kw || '').trim().toLowerCase();
+  var shown = 0, total = 0;
+  [].slice.call(tbody.querySelectorAll('tr')).forEach(function(tr) {
     if (tr.classList.contains('empty-row')) return;
-    var ok = !kw || (tr.textContent || '').toLowerCase().indexOf(kw) >= 0;
+    total++;
+    var ok = !kw || (tr.textContent || '').toLowerCase().indexOf(kw) >= 0
+             || (tr.dataset.py || '').indexOf(kw) >= 0;   /* 拼音首字母/全拼（2026-12-24） */
+    if (ok) {
+      for (var ci = 0; ci < ths.length; ci++) {
+        var c = st[ci];
+        if (c && String(c).trim()) {
+          var td = tr.children[ci];
+          if (!colfMatch(td ? td.textContent : '', c)) { ok = false; break; }
+        }
+      }
+    }
     tr.style.display = ok ? '' : 'none';
     if (ok) shown++;
   });
-  var empty = tb.querySelector('tr.empty-row');
-  if (shown === 0) {
+  // 空状态行（搜索/筛选无结果）
+  var empty = tbody.querySelector('tr.empty-row');
+  if (total > 0 && shown === 0) {
     if (!empty) {
       empty = document.createElement('tr');
       empty.className = 'empty-row';
-      var colspan = (tb.querySelector('tr') ? tb.querySelector('tr').children.length : 9);
-      empty.innerHTML = '<td colspan="' + colspan + '" style="padding:16px;color:#718096">🔍 无匹配骑手</td>';
-      tb.appendChild(empty);
+      empty.innerHTML = '<td colspan="' + ths.length + '" style="padding:16px;color:var(--ink-3)">🔍 无匹配骑手</td>';
+      tbody.appendChild(empty);
     }
     empty.style.display = '';
-  } else if (empty) {
-    empty.style.display = 'none';
+  } else if (empty) { empty.style.display = 'none'; }
+  // 标题人数联动（筛选后 X / 总 Y 人）
+  var fd = table.closest('.faildet');
+  var hd = fd ? fd.querySelector('.faildet-hd') : null;
+  if (hd) {
+    if (hd.dataset.orig === undefined) hd.dataset.orig = hd.textContent;
+    if (shown < total) {
+      hd.textContent = hd.dataset.orig.replace(/（\\d+ 人）/, '（筛选后 ' + shown + ' / ' + total + ' 人）');
+    } else {
+      hd.textContent = hd.dataset.orig;
+    }
   }
+  renumberIdx();
+}
+function colfUpdate(table, ci, val) {
+  var key = tableKey(table);
+  var o = colfState();
+  var st = o[key] || {};
+  st[ci] = val;
+  o[key] = st;
+  colfSave(o);
+  applyColFilter(table);
+}
+function initColFilter(table) {
+  if (!table || table.dataset.colfilter !== '1') return;
+  var thead = table.querySelector('thead');
+  var first = thead && thead.querySelector('tr');
+  if (!first) return;
+  if (thead.querySelector('tr.colf-row')) { applyColFilter(table); return; }
+  var ths = [].slice.call(first.querySelectorAll('th'));
+  var st = colfState()[tableKey(table)] || {};
+  var tr = document.createElement('tr');
+  tr.className = 'colf-row';
+  var ENUMS = ['状态', '最后班次'];
+  ths.forEach(function(th, ci) {
+    var label = (th.textContent || '').replace(/[⇅▲▼]/g, '').trim();
+    var cell = document.createElement('th');
+    var cur = st[ci] || '';
+    if (ENUMS.indexOf(label) >= 0) {
+      var sel = document.createElement('select');
+      var vals = [];
+      [].slice.call(table.querySelectorAll('tbody tr')).forEach(function(r) {
+        if (r.classList.contains('empty-row')) return;
+        var td = r.children[ci];
+        if (!td) return;
+        var v = td.textContent.replace(/\\s+/g, ' ').trim();
+        if (v && vals.indexOf(v) < 0) vals.push(v);
+      });
+      ['', ...vals].forEach(function(v) {
+        var o = document.createElement('option');
+        o.value = v;
+        o.textContent = v || '全部';
+        if (v === cur) o.selected = true;
+        sel.appendChild(o);
+      });
+      sel.addEventListener('change', function() { colfUpdate(table, ci, sel.value); });
+      cell.appendChild(sel);
+    } else {
+      var inp = document.createElement('input');
+      inp.type = 'text';
+      inp.value = cur;
+      inp.placeholder = (label === '姓名') ? '包含' : (label === '序号' ? '如 =1' : '如 ≥10');
+      inp.addEventListener('input', function() { colfUpdate(table, ci, inp.value); });
+      cell.appendChild(inp);
+    }
+    tr.appendChild(cell);
+  });
+  thead.appendChild(tr);
+  applyColFilter(table);
+}
+// 序号列（2026-12-22）：排序/搜索后按可见行重新编号，保证序号连续 1..N
+function renumberIdx() {
+  document.querySelectorAll('table').forEach(function(tb) {
+    var tds = tb.querySelectorAll('tbody td.sp-idx');
+    if (!tds.length) return;
+    var n = 0;
+    tds.forEach(function(td) {
+      var tr = td.parentNode;
+      if (tr.classList.contains('empty-row')) return;
+      if (tr.style.display === 'none') return;
+      td.textContent = ++n;
+    });
+  });
+}
+/* ── 📞 电联率页筛选/搜索（2026-12-24）：chips + 风险卡 + 搜索(姓名/拼音首字母/全拼) + 密度 ──
+   表头多条件筛选走通用 colfState/colfMatch；applyColFilter 遇到本页表格会转给 crApply */
+function crApply(pane) {
+  var tb = pane.querySelector('table');
+  if (!tb) return;
+  var f = pane.dataset.crfilter || 'all';
+  var kw = (tb.dataset.kw || '').trim().toLowerCase();
+  var st = colfState()[tableKey(tb)] || {};
+  var ths = [].slice.call(tb.querySelectorAll('thead tr:first-child th'));
+  var tbody = tb.querySelector('tbody');
+  if (!tbody) return;
+  var shown = 0, total = 0;
+  [].slice.call(tbody.querySelectorAll('tr')).forEach(function(tr) {
+    if (tr.classList.contains('empty-row')) return;
+    total++;
+    var rate = parseFloat(tr.dataset.rate || '0');
+    var ok = true;
+    if (f === 'lt65') ok = rate < 65;
+    else if (f === 'lt55') ok = rate < 55;
+    else if (f === 'pass') ok = rate >= 65;
+    if (ok && kw) {
+      ok = (tr.textContent || '').toLowerCase().indexOf(kw) >= 0
+        || (tr.dataset.py || '').indexOf(kw) >= 0;
+    }
+    if (ok) {
+      for (var ci = 0; ci < ths.length; ci++) {
+        var c = st[ci];
+        if (c && String(c).trim()) {
+          var td = tr.children[ci];
+          if (!colfMatch(td ? td.textContent : '', c)) { ok = false; break; }
+        }
+      }
+    }
+    tr.style.display = ok ? '' : 'none';
+    if (ok) shown++;
+  });
+  var empty = tbody.querySelector('tr.empty-row');
+  if (total > 0 && shown === 0) {
+    if (!empty) {
+      empty = document.createElement('tr');
+      empty.className = 'empty-row';
+      empty.innerHTML = '<td colspan="' + ths.length + '" style="padding:16px;color:var(--ink-3)">🔍 无匹配骑手</td>';
+      tbody.appendChild(empty);
+    }
+    empty.style.display = '';
+  } else if (empty) { empty.style.display = 'none'; }
+  var sp = pane.querySelector('.cr-shown');
+  if (sp) sp.textContent = shown;
+  pane.querySelectorAll('.cr-chip').forEach(function(b) {
+    b.classList.toggle('on', (b.dataset.crf || 'all') === f);
+  });
+  pane.querySelectorAll('.cr-risk').forEach(function(b) {
+    b.classList.toggle('on', (b.dataset.crf || '') === f);
+  });
+  var fd = tb.closest('.faildet'), hd = fd ? fd.querySelector('.faildet-hd') : null;
+  if (hd) {
+    if (hd.dataset.orig === undefined) hd.dataset.orig = hd.textContent;
+    if (shown < total) hd.textContent = hd.dataset.orig.replace('（' + total + ' 人', '（筛选后 ' + shown + ' / ' + total + ' 人');
+    else hd.textContent = hd.dataset.orig;
+  }
+  renumberIdx();
+}
+function crChip(btn) {
+  var pane = btn.closest('.tabpane');
+  if (!pane) return;
+  var k = btn.dataset.crf || 'all';
+  var cur = pane.dataset.crfilter || 'all';
+  var next = (cur === k && k !== 'all') ? 'all' : k;
+  pane.dataset.crfilter = next;
+  try { localStorage.setItem('cr_filter', next); } catch (e) {}
+  crApply(pane);
+  /* 2026-12-25 反馈层：操作后给 toast + 撤销 */
+  if (window.wbToast) {
+    var sh = pane.querySelector('.cr-shown');
+    var cnt = sh ? sh.textContent : '';
+    var txt = (next === 'all') ? ('显示全部 ' + cnt + ' 人')
+      : ('已筛选 ' + (btn.textContent || '').replace(/\\s+/g, ' ').trim() + '（' + cnt + ' 人）');
+    wbToast(txt, {action: {label: '撤销', run: function() {
+      pane.dataset.crfilter = cur;
+      try { localStorage.setItem('cr_filter', cur); } catch (e) {}
+      crApply(pane);
+    }}});
+  }
+}
+function crSearch(inp) {
+  var pane = inp.closest('.tabpane');
+  if (!pane) return;
+  var tb = pane.querySelector('table');
+  if (!tb) return;
+  tb.dataset.kw = (inp.value || '').trim();
+  try { localStorage.setItem('cr_kw', tb.dataset.kw); } catch (e) {}
+  crApply(pane);
+}
+function crClear(pane) {
+  if (!pane) return;
+  var prevF = pane.dataset.crfilter || 'all';
+  var tb0 = pane.querySelector('table');
+  var prevKw = tb0 ? (tb0.dataset.kw || '') : '';
+  pane.dataset.crfilter = 'all';
+  var tb = pane.querySelector('table');
+  if (tb) tb.dataset.kw = '';
+  var si = pane.querySelector('.cr-search');
+  if (si) si.value = '';
+  try { localStorage.setItem('cr_filter', 'all'); localStorage.setItem('cr_kw', ''); } catch (e) {}
+  crApply(pane);
+  if (window.wbToast) wbToast('已清除筛选', {action: {label: '撤销', run: function() {
+    pane.dataset.crfilter = prevF;
+    var t = pane.querySelector('table'); if (t) t.dataset.kw = prevKw;
+    var s = pane.querySelector('.cr-search'); if (s) s.value = prevKw;
+    try { localStorage.setItem('cr_filter', prevF); localStorage.setItem('cr_kw', prevKw); } catch (e) {}
+    crApply(pane);
+  }}});
+}
+function crDens(btn) {
+  var pane = btn.closest('.tabpane');
+  if (!pane) return;
+  pane.classList.toggle('cr-dense');
+  var on = pane.classList.contains('cr-dense');
+  btn.textContent = on ? '标准' : '紧凑';
+  try { localStorage.setItem('cr_dense', on ? '1' : '0'); } catch (e) {}
+  if (window.wbToast) wbToast(on ? '已切换为紧凑视图' : '已切换为标准视图');
+}
+/* 60s 局部刷新后恢复筛选/搜索/密度（localStorage 记住） */
+function crInitAll() {
+  document.querySelectorAll('.tabpane[data-pane="callrate"]').forEach(function(pane) {
+    if (!pane.dataset.crInit) {
+      pane.dataset.crInit = '1';
+      var f = 'all', q = '', d = '0';
+      try { f = localStorage.getItem('cr_filter') || 'all'; q = localStorage.getItem('cr_kw') || ''; d = localStorage.getItem('cr_dense') || '0'; } catch (e) {}
+      pane.dataset.crfilter = f;
+      if (d === '1') pane.classList.add('cr-dense');
+      var si = pane.querySelector('.cr-search');
+      if (si) si.value = q;
+      var tb = pane.querySelector('table');
+      if (tb && q) tb.dataset.kw = q;
+      var db = pane.querySelector('.cr-den');
+      if (db) db.textContent = pane.classList.contains('cr-dense') ? '标准' : '紧凑';
+    }
+    crApply(pane);
+  });
+}
+document.addEventListener('keydown', function(e) {
+  if (e.key !== '/' || !document.activeElement) return;
+  if (document.activeElement.tagName === 'INPUT' || document.activeElement.tagName === 'TEXTAREA') return;
+  var si = document.querySelector('.tabpane[data-pane="callrate"].active .cr-search');
+  if (si) { e.preventDefault(); si.focus(); }
+});
+function searchSpike(inp) {
+  var card = inp.closest('.card');
+  if (!card) return;
+  var tb = card.querySelector('.faildet table');
+  if (!tb) return;
+  tb.dataset.kw = (inp.value || '').trim();
+  applyColFilter(tb);
 }
 // ── 表头排序持久化（2026-09-11：状态存「表头签名」，不存位置——刷新后表的数量/顺序会变）──
 // ⚠️ localStorage 键必须写字面量 'board_sorts'，别用变量（页面初始化早于变量赋值 → 读成 undefined 静默失效）
 function tableKey(tbl) {
-  var ths = tbl.querySelectorAll('thead th');
+  var ths = tbl.querySelectorAll('thead tr:first-child th');
   var names = [];
   for (var i = 0; i < ths.length; i++) {
     names.push((ths[i].textContent || '').replace(/[⇅▲▼]/g, '').trim());
@@ -4255,7 +4940,7 @@ function persistSorts() {
   var o = {};
   document.querySelectorAll('.site-block').forEach(function(b, bi) {
     b.querySelectorAll('table:not(.pvtable)').forEach(function(tbl) {
-      var ths = tbl.querySelectorAll('thead th');
+      var ths = tbl.querySelectorAll('thead tr:first-child th');
       for (var i = 0; i < ths.length; i++) {
         if (ths[i].dataset.dir) { o[bi + '::' + tableKey(tbl)] = {th: i, dir: ths[i].dataset.dir}; break; }
       }
@@ -4284,8 +4969,9 @@ function cellVal(td) {
   return isNaN(n) ? txt : n;
 }
 function initSort(block) {
-  block.querySelectorAll('table:not(.pvtable) thead th').forEach(function(th) {
+  block.querySelectorAll('table:not(.pvtable) thead tr:first-child th').forEach(function(th) {
     th.setAttribute('data-sort', '1');
+    if (!th.hasAttribute('aria-sort')) th.setAttribute('aria-sort', 'none');
     th.title = th.title || '点击表头排序';
     var sp = th.querySelector('.srt');
     if (!sp) {
@@ -4294,10 +4980,13 @@ function initSort(block) {
       sp.textContent = '⇅';
     }
   });
+  block.querySelectorAll('table[data-colfilter="1"]').forEach(function(t) {
+    try { initColFilter(t); } catch (e) { console.warn('表头筛选初始化失败：', e); }
+  });
 }
 function applySort(table, thIdx, dir) {
   try {
-  var ths = table.querySelectorAll('thead th');
+  var ths = table.querySelectorAll('thead tr:first-child th');
   if (thIdx < 0 || thIdx >= ths.length) return;
   var tbody = table.querySelector('tbody');
   if (!tbody) return;
@@ -4318,20 +5007,23 @@ function applySort(table, thIdx, dir) {
   empties.forEach(function(r) { tbody.appendChild(r); });   // 占位行留在最后
   ths.forEach(function(x) {
     delete x.dataset.dir;
+    x.setAttribute('aria-sort', 'none');   /* 无障碍：排序状态给读屏（2026-12-25） */
     var sp = x.querySelector('.srt');
     if (sp) { sp.textContent = '⇅'; sp.classList.remove('on'); }   // 未排序=灰色 ⇅
   });
   var th = ths[thIdx];
   th.dataset.dir = (dir === 1) ? 'asc' : 'desc';
+  th.setAttribute('aria-sort', (dir === 1) ? 'ascending' : 'descending');
   var sp = th.querySelector('.srt');
   if (sp) { sp.textContent = (dir === 1) ? '▲' : '▼'; sp.classList.add('on'); }
+  renumberIdx();
   } catch (e) { console.warn('applySort 跳过：', e); }
 }
 document.addEventListener('click', function(e) {
   var th = e.target.closest('th[data-sort]');
   if (!th) return;
   var table = th.closest('table');
-  var idx = Array.prototype.indexOf.call(table.querySelectorAll('thead th'), th);
+  var idx = Array.prototype.indexOf.call(table.querySelectorAll('thead tr:first-child th'), th);
   var dir = (th.dataset.dir === 'asc') ? -1 : 1;  // asc→降序，无/desc→升序
   applySort(table, idx, dir);
   persistSorts();
@@ -4486,7 +5178,7 @@ try { restoreSorts(); } catch (e) { console.warn(e); }
 var M2 = ['晋升标准', '最后班次', '骑手ID', '抽检类型', '抽检日期', '违规时间', '剩余申诉时间', '分类', '违规类型',
           '商家订单流水号', '运单类型', '订单来源', '平台商家名称', '要求单', '要求时', '差时', '排名',
           '要求在线', '完单', '要求完单', '差距', '运单号'];
-var MHERO = ['全天完单', '剔除后完单', '准时率', '实完单', '有效时长', '在线时长'];
+var MHERO = ['全天完单', '剔除后完单', '准时率', '电联率', '实完单', '有效时长', '在线时长'];
 var MTITLE = ['姓名', '骑手', '骑手名称'];
 var MCHIP = ['档位', '判定', '申诉状态', '运单状态', '配送标品', '抽检状态', '状态', '大网明细'];
 function isMobile() { return window.innerWidth <= 640; }
@@ -4494,7 +5186,7 @@ function stampLabels() {
   document.querySelectorAll('table').forEach(function(tb) {
     if (tb.classList.contains('pvtable') || tb.classList.contains('m-nostack')) return;
     if (tb.style && tb.style.minWidth) return;   // KPI指标配置表（场景×指标矩阵，min-width:960px）不转卡片
-    var ths = tb.querySelectorAll('thead th');
+    var ths = tb.querySelectorAll('thead tr:first-child th');
     if (!ths.length) return;
     var labels = [];
     ths.forEach(function(th) { labels.push(th.textContent.replace(/[⇅↕\\s]/g, '').trim()); });
@@ -4510,7 +5202,7 @@ function mobileTables() {
   document.querySelectorAll('table').forEach(function(tb) {
     if (tb.classList.contains('pvtable') || tb.classList.contains('m-nostack')) return;
     if (tb.style && tb.style.minWidth) return;   // KPI指标配置表（场景×指标矩阵，min-width:960px）不转卡片
-    if (!tb.querySelector('thead th')) return;
+    if (!tb.querySelector('thead tr:first-child th')) return;
     tb.classList.add('mstack');
     tb.querySelectorAll('tbody tr').forEach(function(tr) {
       if (tr.querySelector('.mtoggle')) return;
@@ -4625,8 +5317,8 @@ window.addEventListener('resize', function() {
   body[data-theme="dark"] {{
     --bg:#070b14; --surface:rgba(255,255,255,.055); --surface-2:rgba(255,255,255,.05);
     --line:rgba(255,255,255,.09); --line-2:rgba(255,255,255,.14);
-    --ink-strong:#EAF1FF; --ink:#DCE5FA; --ink-2:#C9D6EC; --ink-3:#9AABC4; --ink-4:#AAB8CE;
-    --brand:#7FD4FF; --info:#7FD4FF; --info-2:#8FD3FF; --muted:#9AABC4;
+    --ink-strong:#EAF1FF; --ink:#EAF1FF; --ink-2:#C9D6EC; --ink-3:#9AABC4; --ink-4:#8A9AB3;
+    --brand:#7FD4FF; --info:#7FD4FF; --info-2:#7FD4FF; --muted:#9AABC4;
     --ok:#3DDCFF; --ok-bg:rgba(61,220,255,.10); --warn:#FFA53D; --bad:#FF4D8D; --on-accent:#fff;
     --lv0:#7C8DB5; --lv1:#A5BBE8; --lv2:#66B8FF; --lv3:#45EDA8; --lv4:#FFC078; --lv5:#FF84E6;
     --qc:#ff7a45; --appeal:#ff7875; --svc:#b37feb;
@@ -4720,8 +5412,8 @@ window.addEventListener('resize', function() {
   .stale-badge[hidden] {{ display:none; }}
   .stale-badge.quiet {{ background:#FEF3C7; color:#92400E; border:1px solid #F59E0B; }}
   .stale-badge.old {{ background:#FEE2E2; color:#991B1B; border:1px solid #EF4444; }}
-  body[data-theme="dark"] .stale-badge.quiet {{ background:rgba(245,158,11,.18); color:#FBBF24; border-color:rgba(245,158,11,.5); }}
-  body[data-theme="dark"] .stale-badge.old {{ background:rgba(239,68,68,.18); color:#FCA5A5; border-color:rgba(239,68,68,.5); }}
+  body[data-theme="dark"] .stale-badge.quiet {{ background:rgba(245,158,11,.18); color:var(--warn); border-color:rgba(245,158,11,.5); }}
+  body[data-theme="dark"] .stale-badge.old {{ background:rgba(239,68,68,.18); color:var(--bad); border-color:rgba(239,68,68,.5); }}
   .lvdist {{ padding:8px 18px 0; font-size:12px; color:var(--ink-2); display:flex; align-items:center; flex-wrap:wrap; gap:6px; }}
   .lvbar {{ display:inline-flex; align-items:center; gap:4px; background:var(--surface-2); border-radius:6px; padding:3px 8px; font-size:12px; }}
   .lvb {{ height:10px; border-radius:4px; background:linear-gradient(90deg,#2B6CB0,#63B3ED); display:inline-block; }}
@@ -4766,10 +5458,10 @@ window.addEventListener('resize', function() {
     .sitebar {{ flex-wrap:wrap; gap:4px; }}
     .ssel {{ width:100%; }}
     .site-btn {{ font-size:12px; padding:3px 8px; }}
-    .gapbar, .kpirow {{ gap:6px; }}
+    .gapbar, .kpirow {{ gap:6px; flex-wrap:wrap; }}
     /* 走势图窄屏：9 列挤在 390px 里，字号不能再缩（正文下限 12px），改成允许折行，
        并按 2 字一行排，避免「夜宵2」被截成「夜」；未开始的值不显示文字，只留灰柱 */
-    .gapcard, .kpicard {{ min-width:60px; padding:6px 8px; }}
+    .gapcard, .kpicard {{ min-width:60px; padding:6px 8px; flex:1 1 30%; }}
     .gapcard .v, .kpicard .v {{ font-size:15px; }}
     .gapcard .k, .kpicard .k {{ font-size:12px; }}
     .sumitem {{ min-width:62px; padding:6px 8px; }}
@@ -4814,7 +5506,7 @@ window.addEventListener('resize', function() {
     .mshd {{ font-size:12px; font-weight:700; color:var(--ink-strong); padding:6px 0 8px; }}
     .msr {{ display:flex; align-items:center; gap:8px; background:var(--surface); border:1px solid var(--line); border-radius:10px;
       padding:8px 10px; margin-bottom:7px; }}
-    .msr.now {{ border-color:#FCD34D; background:#FFFBEB; }}
+    .msr.now {{ border-color:var(--warn); background:#FFFBEB; }}
     .msr .msn {{ width:58px; flex:none; font-size:12px; font-weight:700; color:var(--ink-strong); }}
     .msr .msn em {{ display:block; font-style:normal; font-size:12px; color:var(--warn); }}
     .msr .msnums {{ flex:1; display:flex; flex-wrap:wrap; gap:4px 10px; font-size:12px; color:var(--ink-3); }}
@@ -4826,7 +5518,7 @@ window.addEventListener('resize', function() {
     body[data-theme="dark"].m-cards table.mstack tbody tr,
     body[data-theme="dark"] .msr {{ background:rgba(255,255,255,.055); border-color:rgba(255,255,255,.10); }}
     body[data-theme="dark"] .msr.now {{ background:rgba(251,211,77,.13); border-color:rgba(251,211,77,.35); }}
-    body[data-theme="dark"].m-cards table.mstack tbody td {{ color:#C9D3E6; }}
+    body[data-theme="dark"].m-cards table.mstack tbody td {{ color:var(--ink-2); }}
     body[data-theme="dark"].m-cards table.mstack td.mtitle,
     body[data-theme="dark"].m-cards table.mstack td.mhero,
     body[data-theme="dark"] .msr .msn,
@@ -4848,6 +5540,86 @@ window.addEventListener('resize', function() {
     .feebar, .scene-line, .jf-line, .tf-line {{ font-size:12px; padding-left:10px; padding-right:10px; }}
     .foot {{ font-size:12px; }}
     details.faildet summary, .faildet-hd {{ font-size:12px; }}
+  }}
+  /* ── 📞 电联率页（2026-12-24 重做：hero 子弹图 + 分布柱 + 可点风险卡 + chips 筛选 + 行内电联率条）── */
+  .cr-top {{ display:grid; grid-template-columns:minmax(0,1.55fr) minmax(0,1fr); gap:12px; margin-bottom:12px; }}
+  .cr-hero-top {{ display:flex; align-items:center; gap:10px; }}
+  .cr-lab {{ font-size:13px; color:var(--ink-3); }}
+  .cr-num {{ display:flex; align-items:baseline; gap:8px; margin-top:4px; }}
+  .cr-num b {{ font-size:52px; font-weight:800; line-height:1; letter-spacing:-1px;
+    background:linear-gradient(120deg,#8FE9FF,#3DDCFF 45%,#8C7CFF); -webkit-background-clip:text; background-clip:text; color:transparent; }}
+  .cr-num > span {{ font-size:20px; font-weight:700; color:var(--ink-3); }}
+  .cr-num em {{ margin-left:auto; font-style:normal; font-size:12px; color:var(--ink-3); text-align:right; line-height:1.6; }}
+  .cr-num em b {{ font-size:14px; color:var(--ok); -webkit-text-fill-color:var(--ok); background:none; }}
+  .cr-bullet {{ position:relative; margin-top:14px; padding-top:26px; }}
+  .cr-track {{ position:relative; height:16px; border-radius:8px; background:rgba(255,255,255,.06); overflow:hidden; }}
+  .cr-track i {{ position:absolute; top:0; bottom:0; display:block; }}
+  .cr-za {{ left:0; width:30%; background:rgba(255,77,141,.16); }}
+  .cr-zb {{ left:30%; width:25%; background:rgba(255,165,61,.14); }}
+  .cr-zc {{ left:55%; width:10%; background:rgba(255,165,61,.24); }}
+  .cr-zd {{ left:65%; width:35%; background:rgba(61,220,255,.10); }}
+  .cr-zfill {{ left:0; border-radius:8px; background:linear-gradient(90deg,rgba(61,220,255,.55),rgba(140,124,255,.85)); }}
+  .cr-tick {{ position:absolute; left:65%; top:22px; height:24px; width:2px; background:var(--ink); border-radius:1px; pointer-events:none; }}
+  .cr-tick em {{ position:absolute; left:50%; transform:translateX(-50%); bottom:100%; margin-bottom:4px; white-space:nowrap; font-style:normal; font-size:12px; color:var(--ink-2); }}
+  .cr-scale {{ position:relative; height:18px; margin-top:6px; font-size:12px; color:var(--ink-4); }}
+  .cr-scale span {{ position:absolute; transform:translateX(-50%); }}
+  .cr-scale span.f {{ left:0; transform:none; }}
+  .cr-scale span.l {{ left:100%; transform:translateX(-100%); }}
+  .cr-stats {{ display:flex; gap:8px; margin-top:12px; flex-wrap:wrap; }}
+  .cr-stats > div {{ flex:1 1 110px; min-width:110px; background:var(--surface-2); border-radius:10px; padding:8px 12px; }}
+  .cr-stats b {{ display:block; font-size:19px; font-weight:800; font-variant-numeric:tabular-nums; color:var(--ink-strong); }}
+  .cr-stats b.cy {{ color:var(--ok); }}
+  .cr-stats b.pk {{ color:var(--bad); }}
+  .cr-stats span {{ font-size:12px; color:var(--ink-3); }}
+  .cr-dist {{ display:flex; align-items:flex-end; gap:10px; height:122px; padding:4px 2px 0; }}
+  .cr-dcol {{ flex:1; display:flex; flex-direction:column; justify-content:flex-end; align-items:center; gap:6px; height:100%; }}
+  .cr-dcol .n {{ font-size:14px; font-weight:800; font-variant-numeric:tabular-nums; }}
+  .cr-dcol .bar {{ width:100%; border-radius:8px 8px 4px 4px; }}
+  .cr-dlab {{ display:flex; gap:10px; margin-top:8px; }}
+  .cr-dlab div {{ flex:1; text-align:center; font-size:12px; color:var(--ink-3); }}
+  .cr-dlab b {{ display:block; font-size:12px; color:var(--ink-2); }}
+  .cr-risks {{ display:flex; gap:8px; margin-top:12px; }}
+  .cr-risk {{ flex:1; display:flex; align-items:center; gap:10px; background:var(--surface-2); border:1px solid transparent; border-radius:10px; padding:8px 12px; cursor:pointer; text-align:left; color:inherit; font:inherit; }}
+  .cr-risk:hover {{ border-color:var(--line-2); }}
+  .cr-risk.on {{ border-color:var(--bad); background:rgba(255,77,141,.10); }}
+  .cr-risk b {{ font-size:21px; font-weight:800; font-variant-numeric:tabular-nums; }}
+  .cr-risk.warn b {{ color:var(--warn); }}
+  .cr-risk.bad b {{ color:var(--bad); }}
+  .cr-risk span {{ font-size:12px; color:var(--ink-2); line-height:1.35; }}
+  .cr-risk em {{ font-style:normal; color:var(--ink-4); }}
+  .cr-bar {{ display:flex; align-items:center; gap:10px; flex-wrap:wrap; margin:12px 18px 0; }}
+  .cr-chips {{ display:flex; gap:6px; flex-wrap:wrap; }}
+  .cr-chip {{ border:1px solid var(--line-2); background:var(--surface-2); color:var(--ink-2); border-radius:999px; padding:5px 12px; font-size:13px; cursor:pointer; font-variant-numeric:tabular-nums; }}
+  .cr-chip:hover {{ background:var(--line); }}
+  .cr-chip.on {{ background:rgba(61,220,255,.16); border-color:var(--ok); color:var(--ink-strong); font-weight:700; }}
+  .cr-tools {{ margin-left:auto; display:flex; align-items:center; gap:8px; }}
+  .cr-search {{ background:var(--surface-2); border:1px solid var(--line-2); border-radius:10px; padding:7px 12px; color:var(--ink); font-size:13px; width:230px; outline:none; }}
+  .cr-search:focus {{ border-color:var(--ok); }}
+  .cr-den {{ border:1px solid var(--line-2); background:var(--surface-2); color:var(--ink-2); border-radius:10px; padding:6px 11px; font-size:13px; cursor:pointer; }}
+  .cr-ratecell {{ display:inline-flex; align-items:center; gap:8px; }}
+  .cr-rbar {{ position:relative; width:66px; height:6px; border-radius:3px; background:rgba(255,255,255,.09); display:inline-block; }}
+  .cr-rbar i {{ position:absolute; left:0; top:0; bottom:0; border-radius:3px; display:block; }}
+  .cr-rbar u {{ position:absolute; left:65%; top:-2px; bottom:-2px; width:2px; background:rgba(234,241,255,.75); }}
+  .cr-rtxt {{ min-width:46px; text-align:right; font-weight:700; font-variant-numeric:tabular-nums; }}
+  .cr-f-ok {{ background:linear-gradient(90deg,#3DDCFF,#45EDA8); }}
+  .cr-f-warn {{ background:linear-gradient(90deg,#FFC078,#FFA53D); }}
+  .cr-f-bad {{ background:linear-gradient(90deg,#FF8FB4,#FF4D8D); }}
+  .cr-foot {{ display:flex; align-items:center; gap:12px; flex-wrap:wrap; margin:8px 18px 12px; font-size:12px; color:var(--ink-3); }}
+  .cr-foot .hint {{ margin-left:auto; }}
+  .cr-link {{ background:none; border:0; color:var(--ok); font-size:12px; cursor:pointer; padding:0; }}
+  .tabpane.cr-dense tbody td {{ padding:5px 12px; font-size:13px; }}
+  .tabpane.cr-dense thead th {{ padding:6px 12px; }}
+  .tabpane.cr-dense .cr-rbar {{ width:52px; }}
+  @media (max-width:1100px) {{ .cr-top {{ grid-template-columns:1fr; }} }}
+  @media (max-width:640px) {{
+    .cr-num b {{ font-size:38px; }}
+    .cr-num em {{ font-size:12px; }}
+    .cr-tools {{ margin-left:0; width:100%; }}
+    .cr-search {{ flex:1; width:auto; }}
+    .cr-risks {{ flex-direction:column; }}
+    .cr-bar {{ margin:10px 10px 0; }}
+    .cr-foot {{ margin:8px 10px 10px; }}
+    .cr-foot .hint {{ display:none; }}
   }}
   .faildet {{ margin:10px 18px 0; }}
   .faildet-hd {{ font-size:13px; font-weight:700; color:var(--ink-strong); padding:8px 0 4px; }}
@@ -4908,6 +5680,7 @@ window.addEventListener('resize', function() {
   .tab {{ flex:1 1 auto; min-width:104px; background:var(--surface); border:1px solid var(--line); color:var(--ink-2); border-radius:10px;
       padding:11px 6px; font-size:14px; font-weight:700; cursor:pointer; white-space:nowrap; }}
   .tab.active {{ background:linear-gradient(135deg,#1A365D,#2B6CB0); color:var(--on-accent) !important; border-color:transparent; }}
+  .tab[hidden] {{ display:none !important; }}   /* 非尖峰天隐藏「尖峰天贡献」页签，工作台可手动点开 */
   /* 业务色只用在非激活态：激活统一白字，保证对比度（评审 P1 修复） */
   .tab.qc-tab:not(.active) {{ color:var(--qc); }}
   .tab.appeal-tab:not(.active) {{ color:var(--appeal); }}
@@ -4938,6 +5711,14 @@ window.addEventListener('resize', function() {
   th[data-sort]:hover {{ background:var(--line); }}
   .srt {{ font-size:12px; color:var(--brand); margin-left:2px; opacity:.5; }}
   .srt.on {{ opacity:1; font-size:12px; font-weight:700; }}
+  /* 表头多条件筛选行（2026-12-22） */
+  thead tr.colf-row th {{ padding:3px 4px; background:var(--surface-2); }}
+  thead tr.colf-row input, thead tr.colf-row select {{
+    width:100%; max-width:104px; padding:3px 5px; font-size:11px; border:1px solid var(--line-2);
+    border-radius:5px; background:var(--surface); color:var(--ink-strong); outline:none; }}
+  thead tr.colf-row input:focus, thead tr.colf-row select:focus {{ border-color:var(--brand); }}
+  body[data-theme="dark"] thead tr.colf-row input, body[data-theme="dark"] thead tr.colf-row select {{
+    background:rgba(255,255,255,.07); color:var(--ink-strong); border:1px solid rgba(255,255,255,.18); }}
   .shift-detail {{ display:none; padding:0 0 6px; }}
   .shift-search {{ padding:10px 18px 2px; }}
   .shift-search input {{ width:260px; max-width:100%; padding:6px 12px; border:1px solid var(--line-2);
@@ -5005,7 +5786,7 @@ window.addEventListener('resize', function() {
     background: rgba(255,255,255,.05);
   }}
   body[data-theme="dark"] .sumitem .v, body[data-theme="dark"] .gapcard .v, body[data-theme="dark"] .kpicard .v {{ color:var(--ink-strong); }}
-  body[data-theme="dark"] .gapcard .v.info {{ color:#60A5FA; }}
+  body[data-theme="dark"] .gapcard .v.info {{ color:var(--info); }}
   body[data-theme="dark"] .gapcard .v.up {{ color:var(--ok); }}
   body[data-theme="dark"] .gapcard .v.down {{ color:var(--bad); }}
   body[data-theme="dark"] .gapcard .v .gapn {{ color:var(--ink-3); }}
@@ -5013,13 +5794,13 @@ window.addEventListener('resize', function() {
   body[data-theme="dark"] .gapcard .v .gapn.down {{ color:var(--bad); }}
   body[data-theme="dark"] .srt {{ color:var(--info-2); }}
   body[data-theme="dark"] .sumitem .k, body[data-theme="dark"] .gapcard .k, body[data-theme="dark"] .kpicard .k {{ color:var(--ink-3); }}
-  body[data-theme="dark"] .tab {{ background:rgba(255,255,255,.05); color:#B8C4E0; border:1px solid rgba(255,255,255,.10); }}
+  body[data-theme="dark"] .tab {{ background:rgba(255,255,255,.05); color:var(--ink-2); border:1px solid rgba(255,255,255,.10); }}
   body[data-theme="dark"] .tab.active {{
     background: linear-gradient(135deg, #2F54D0, #7A3FD0 55%, #009EDC);
     color:var(--on-accent) !important; border-color:transparent;
   }}
   body[data-theme="dark"] .fbtn, body[data-theme="dark"] .site-btn {{
-    background:rgba(255,255,255,.05); color:#B8C4E0; border:1px solid rgba(255,255,255,.14);
+    background:rgba(255,255,255,.05); color:var(--ink-2); border:1px solid rgba(255,255,255,.14);
   }}
   body[data-theme="dark"] .fbtn:hover, body[data-theme="dark"] .site-btn:hover {{ border-color:#58B1FF; color:var(--info); }}
   body[data-theme="dark"] .fbtn.active, body[data-theme="dark"] .site-btn.active {{
@@ -5037,14 +5818,14 @@ window.addEventListener('resize', function() {
   body[data-theme="dark"] .modal-hd {{ color:var(--ink-strong); border-bottom:1px solid rgba(255,255,255,.08); }}
   body[data-theme="dark"] .modal-hd button {{ color:var(--ink-3); }}
   body[data-theme="dark"] .modal-hd button:hover {{ background:rgba(255,255,255,.08); }}
-  body[data-theme="dark"] .pvtable th {{ background:rgba(255,255,255,.06); color:#C3CDE8; border:1px solid rgba(255,255,255,.09); }}
+  body[data-theme="dark"] .pvtable th {{ background:rgba(255,255,255,.06); color:var(--ink-2); border:1px solid rgba(255,255,255,.09); }}
   body[data-theme="dark"] .pvtable td {{ border:1px solid rgba(255,255,255,.09); }}
   body[data-theme="dark"] .pvtable .pvlabel {{ background:rgba(255,255,255,.04); color:var(--ink-4); }}
-  body[data-theme="dark"] .pvtable .col-all {{ background:rgba(58,88,178,.32); color:#D8E2F4; }}
+  body[data-theme="dark"] .pvtable .col-all {{ background:rgba(58,88,178,.32); color:var(--ink-2); }}
   body[data-theme="dark"] .pvtable td:last-child {{ background:rgba(255,255,255,.04); }}
   body[data-theme="dark"] .subhd {{ background:rgba(58,88,178,.26); color:var(--ink-2); }}
   body[data-theme="dark"] .aggr, body[data-theme="dark"] .feebar, body[data-theme="dark"] .scene-line, body[data-theme="dark"] .tf-line {{ color:var(--ink-4); }}
-  body[data-theme="dark"] .site-name {{ color:#D8E2F4; }}
+  body[data-theme="dark"] .site-name {{ color:var(--ink-2); }}
   body[data-theme="dark"] .meta2, body[data-theme="dark"] .slabel, body[data-theme="dark"] .flabel, body[data-theme="dark"] .sub2 {{ color:var(--ink-3); }}
   body[data-theme="dark"] .lvchip {{ background:rgba(37,99,235,.26); color:var(--info-2); border:1px solid rgba(96,165,250,.36); }}
   body[data-theme="dark"] .lq-row {{ background:rgba(255,255,255,.06); border:1px solid rgba(255,255,255,.12); color:var(--ink-strong); }}
@@ -5055,7 +5836,7 @@ window.addEventListener('resize', function() {
   body[data-theme="dark"] .lq-line .k {{ color:var(--ink-3); }}
   body[data-theme="dark"] .lq-line .v {{ color:var(--ink-strong); }}
   body[data-theme="dark"] .row-unsched td {{ background:rgba(14,116,200,.26) !important; }}
-  body[data-theme="dark"] .unsched-hd {{ background:rgba(14,116,200,.26) !important; color:#7CC4F5; }}
+  body[data-theme="dark"] .unsched-hd {{ background:rgba(14,116,200,.26) !important; color:var(--info); }}
   body[data-theme="dark"] .rider-link {{ color:var(--info); }}
   body[data-theme="dark"] .rider-link.warn {{ color:var(--bad); }}
   body[data-theme="dark"] .jf-pass {{ color:var(--ok); }}
@@ -5250,6 +6031,13 @@ def refresh_once(teams, out_path, interval=60):
                             _r['track_judged'] = True
                 except Exception as _e:
                     print(f'⚠️ 大网明细对照失败（不影响订单识别）: {_e}')
+            # 电联率（T-1 大网运单明细，一天拉一次缓存；失败不阻断）
+            callrate = None
+            try:
+                callrate = fetch_call_rate(cdp, team_id,
+                                           cache_path=out_path.parent / f'live_callrate_{team_id}.json')
+            except Exception as _e:
+                print(f'⚠️ 电联率失败（不影响其它板块）: {_e}')
             riders, periods = parse_attendance(att_path)
             try:
                 att_path.unlink()
@@ -5260,6 +6048,8 @@ def refresh_once(teams, out_path, interval=60):
                 continue
             now = datetime.now()
             data = build_board(riders, periods, sched, now, order_stats, std, appeal, qc, special)
+            if callrate:
+                data['callrate'] = callrate
             # 准时率数据生成时间（live_order 缓存写入时刻，用于页面倒计时）
             try:
                 _oc = out_path.parent / f'live_order_{team_id}.json'
@@ -5373,7 +6163,7 @@ def _bootstrap_workbench(out_dir):
     except Exception:
         pass
     upgrade = cur != APP_VERSION
-    for name in ('workbench.html', 'dash-c2.html', 'kpi-c2.html'):
+    for name in ('workbench.html', 'dash-c2.html', 'kpi-c2.html', 'wb-ds.css', 'wb-ds.js'):
         dst = dst_dir / name
         if dst.exists() and not upgrade:
             continue
@@ -5448,66 +6238,6 @@ def sleep_until_quiet_end(stop_event=None, step=60):
     return True
 
 
-
-# ── 安全台账自动生成（2026-12-18）：按站点各自出数 → data/safety-<tid>.html ──
-def _gen_safety_pages(teams, out_dir):
-    """对每个站点跑一遍安全台账（消毒 / 测压 / 三级教育卡）生成页面。
-    首站另写一份 data/safety.html（兼容老的单站页面路径）。异常只打印不抛。"""
-    from . import safety_board as sb
-    from . import safety_loc as sl
-    from . import safety_pop as sp
-    out_dir = Path(out_dir)
-    cache_dir = out_dir / '.safcache'
-    try:
-        cache_dir.mkdir(parents=True, exist_ok=True)
-    except Exception:
-        pass
-    cdp_url = getattr(cdp_core, 'CDP_URL', 'http://127.0.0.1:9223')
-    for i, (tid, tname) in enumerate(teams):
-        try:
-            short = _short_site_name(tname) or str(tid)
-            out = out_dir / f'safety-{tid}.html'
-            sb.TEAM_ID = int(tid)
-            sb.SITE_NAME = short
-            sb.OUT_HTML = str(out)
-            sb.WB_HTML = str(out)
-            sb.EQUIP_JSON = str(cache_dir / 'equip_light.json')
-            sb.NEWBIE_JSON = str(cache_dir / 'station_newbie_window.json')
-            sb.ORDERS_CACHE = str(cache_dir / 'orders30d.json')
-            try:
-                sb.Api.CDP = cdp_url
-            except Exception:
-                pass
-            sl.TEAM = int(tid)
-            sl.CACHE = str(cache_dir / 'regeo.json')
-            sp.STORE = str(cache_dir / 'binding_first.json')
-            sb.main()
-            if i == 0:
-                try:
-                    shutil.copyfile(out, out_dir / 'safety.html')
-                except Exception:
-                    pass
-            print(f'✅ 安全台账已更新：{short} ({tid})')
-        except SystemExit as e:
-            print(f'⚠️ 安全台账生成跳过（{tname}）: {e}')
-        except Exception as e:
-            print(f'⚠️ 安全台账生成失败（{tname}）: {type(e).__name__}: {e}')
-
-
-def _safety_loop(teams, out_dir, stop_event=None, every=600):
-    """后台线程：每 every 秒按站点重算安全台账（夜间静默期跳过）。"""
-    while True:
-        try:
-            if not in_quiet_window():
-                _gen_safety_pages(teams, out_dir)
-        except Exception as e:
-            print(f'⚠️ 安全台账循环异常: {type(e).__name__}: {e}')
-        for _ in range(max(1, every // 5)):
-            if stop_event is not None and stop_event.is_set():
-                return
-            time.sleep(5)
-
-
 def run(teams, interval=60, out_dir=None, status_cb=None, stop_event=None):
     """持续刷新循环（本地服务动态刷新）。teams=[(team_id, team_name), ...]
     status_cb：每轮刷新后回调状态 dict（控制台窗口显示用，可 None）
@@ -5546,18 +6276,6 @@ def run(teams, interval=60, out_dir=None, status_cb=None, stop_event=None):
     else:
         print('🪟 已打开 Aeolus 窗口（可最小化）——这个窗口就是你的风神后台，')
         print('   请在里面正常操作；不要再用主浏览器登录同一账号（会互相顶号）')
-    # 安全台账自动生成线程（按站点，启动即算一次，之后每 10 分钟）
-    # 只在工作台带「安全台账」页时跑（含台账版 workbench）；无台账的分发版不白耗接口
-    try:
-        _wb_txt = (Path(out_dir) / 'workbench.html').read_text(encoding='utf-8')
-        _has_safety = '安全台账' in _wb_txt
-    except Exception:
-        _has_safety = True
-    if _has_safety:
-        try:
-            threading.Thread(target=_safety_loop, args=(teams, out_dir, stop_event), daemon=True).start()
-        except Exception as _e:
-            print(f'⚠️ 安全台账线程启动失败: {_e}')
     # 本地服务：页面动态刷新（不整页重载，保留筛选状态）
     server, port = start_http_server(out_dir)
     if server:
@@ -5597,13 +6315,17 @@ def run(teams, interval=60, out_dir=None, status_cb=None, stop_event=None):
             _open_board_tab(f'http://127.0.0.1:{port}/')
         else:
             _open_board_tab(str(out_path))
+    _loop_t0 = time.time()   # 本轮开始时刻（周期对齐用）
     while True:
         if stop_event is not None and stop_event.is_set():
             print('\n👋 看板已停止（控制台窗口已关闭）')
             break
         try:
-            # 平时等 interval 秒；/api/refresh_now 置位 _REFRESH_EVT 时立刻醒（立即刷新）
-            _REFRESH_EVT.wait(interval)
+            # 2026-12-25 周期对齐：抓数本身要 5~13s，原来「抓完再 sleep(60)」让实际周期变成
+            # 65~73s，前端按 60s 取就有一成拿到同一份（弹「无新数据」）。现在按本轮开始时刻
+            # 对齐到 interval 整拍：wait = interval − 已用时间。
+            _wait = interval - (time.time() - _loop_t0)
+            _REFRESH_EVT.wait(max(2.0, min(float(interval), _wait)))
             _REFRESH_EVT.clear()
         except KeyboardInterrupt:
             print('\n👋 看板已停止')
@@ -5614,6 +6336,7 @@ def run(teams, interval=60, out_dir=None, status_cb=None, stop_event=None):
             if not sleep_until_quiet_end(stop_event):
                 print('\n👋 看板已停止')
                 break
+        _loop_t0 = time.time()
         ok = _refresh_once_watchdog()
         if status_cb:
             status_cb(refresh=f"{time.strftime('%H:%M:%S')} "
